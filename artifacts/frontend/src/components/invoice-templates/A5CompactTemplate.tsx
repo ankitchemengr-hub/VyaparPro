@@ -15,6 +15,26 @@ const DEFAULT_TERMS = [
   "Subject to Solapur jurisdiction.",
 ];
 
+// The shop address on two lines: as typed when it already has line breaks,
+// else split at a comma (or a space) near the middle so both lines are even.
+export function addressLines(address: string): string[] {
+  const typed = address.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (typed.length > 1) return [typed[0], typed.slice(1).join(", ")];
+  const text = address.trim();
+  if (text.length <= 32) return [text];
+  const mid = text.length / 2;
+  let best = -1;
+  for (const sep of [",", " "]) {
+    for (let i = text.indexOf(sep); i > 0; i = text.indexOf(sep, i + 1)) {
+      if (best < 0 || Math.abs(i - mid) < Math.abs(best - mid)) best = i;
+    }
+    if (best > 0 && Math.abs(best - mid) < text.length / 4) break;
+  }
+  if (best <= 0) return [text];
+  const cut = text[best] === "," ? best + 1 : best;
+  return [text.slice(0, cut).trim(), text.slice(cut).trim()];
+}
+
 export function A5CompactTemplate({ invoice, maps, settings, computed }: TemplateProps) {
   const { lpbByProduct, upbByProduct } = maps;
   const { isGst, isInterstate, placeOfSupply, totalQty, totalLtr, totalBox, hasAnyDisc, roundOff, items } =
@@ -43,32 +63,34 @@ export function A5CompactTemplate({ invoice, maps, settings, computed }: Templat
 
       {/* Header: company info + invoice meta */}
       <div className="grid grid-cols-12 border-b border-black">
-        <div className="col-span-7 border-r border-black p-3 flex gap-3">
-          {settings.showLogo && (
-            <CompanyLogo
-              logo={settings.logo}
-              name={companyName}
-              className="h-16 max-w-[140px]"
-            />
-          )}
-          <div className="flex-1">
-            <div className="font-bold text-lg tracking-wide">{companyName}</div>
-            <div className="text-[12px]">{addressLine}</div>
-            <div className="text-[12px]">Contact : {contact}</div>
-            {isGst && gstin && <div className="text-[12px]">GSTIN :- {gstin}</div>}
+        {/* Shop: name on one line, address on two, then the mobile number. */}
+        <div className="col-span-7 border-r border-black p-3">
+          <div className="whitespace-nowrap font-bold text-xl tracking-wide leading-tight">{companyName}</div>
+          <div className="mt-1 text-[12px] leading-snug">
+            {addressLines(addressLine).map((l, i) => (
+              <div key={i}>{l}</div>
+            ))}
           </div>
+          <div className="mt-0.5 text-[12px]">Mobile : {contact}</div>
+          {isGst && gstin && <div className="text-[12px]">GSTIN :- {gstin}</div>}
         </div>
-        <div className="col-span-5 p-3">
-          <div className="grid grid-cols-[100px_10px_1fr] gap-y-2">
-            <div className="font-medium">Invoice No.</div>
+        {/* Bill no. and date (each on one line), the shop logo under them. */}
+        <div className="col-span-5 flex flex-col p-3">
+          <div className="grid grid-cols-[auto_10px_minmax(0,1fr)] gap-x-1 gap-y-1.5">
+            <div className="whitespace-nowrap font-medium">Invoice No.</div>
             <div>:</div>
-            <div className="font-bold italic">{invoice.invoiceNo}</div>
+            <div className="break-all font-bold italic">{invoice.invoiceNo}</div>
             <div className="font-medium">Date</div>
             <div>:</div>
-            <div className="font-bold italic">
+            <div className="whitespace-nowrap font-bold italic">
               {format(new Date(invoice.invoiceDate), "dd-MM-yyyy")}
             </div>
           </div>
+          {settings.showLogo && settings.logo && (
+            <div className="mt-2 flex flex-1 items-center justify-center">
+              <CompanyLogo logo={settings.logo} name={companyName} className="h-14 max-w-[150px]" />
+            </div>
+          )}
         </div>
       </div>
 
