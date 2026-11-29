@@ -47,7 +47,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import {
   Truck, Plus, Trash2, Loader2, FileText, Save, UserPlus, Pencil, ChevronsUpDown, Check,
-  Paperclip, BarChart2, Download, Eye, File as FileIcon, X, FileImage, ArrowLeft, History, ChevronRight, Search,
+  Paperclip, BarChart2, Download, Eye, File as FileIcon, X, FileImage, ArrowLeft, History, ChevronRight, Search, Undo2,
 } from "lucide-react";
 import jsPDF from "jspdf";
 import * as XLSX from "xlsx";
@@ -60,6 +60,7 @@ import { matchProducts } from "@/lib/product-match";
 import { GstinFetchButton, gstinPartyName } from "@/components/gstin-fetch";
 import { BillAge } from "@/components/bill-age";
 import { InfoTip } from "@/components/info-tip";
+import { PurchaseReturnSection } from "@/components/purchase-return";
 
 function ProductCombobox({
   products,
@@ -505,10 +506,12 @@ const SMART_ORDER_PREFILL_KEY = "smart_order_prefill";
 
 export default function Purchases() {
   // Store users only enter new bills — no Purchase History at all, so they
-  // go straight to the entry form. Everyone else first sees two cards; a card
-  // opens its own screen (?s=new / ?s=history) and Back returns to the cards.
+  // go straight to the entry form. Everyone else first sees the cards; a card
+  // opens its own screen (?s=new / ?s=history / ?s=return) and Back returns
+  // to the cards. Purchase Return is for admins and accountants (as its API).
   const { hasRole } = useAuth();
   const showHistory = !hasRole(["store"]);
+  const canReturn = hasRole(["admin", "accountant"]);
   const [, navigate] = useLocation();
   const section = new URLSearchParams(useSearch()).get("s");
   const [smartOrderPrefill, setSmartOrderPrefill] = useState<{ productId: number; qty: number } | null>(() => {
@@ -529,9 +532,9 @@ export default function Purchases() {
     }
   };
 
-  const view: "cards" | "new" | "history" = !showHistory || smartOrderPrefill || section === "new"
+  const view: "cards" | "new" | "history" | "return" = !showHistory || smartOrderPrefill || section === "new"
     ? "new"
-    : section === "history" ? "history" : "cards";
+    : section === "history" ? "history" : section === "return" && canReturn ? "return" : "cards";
   // Smart Order sends the user here with a prefilled item: pin the entry
   // screen in the URL so it stays open after the prefill is used up.
   useEffect(() => {
@@ -539,7 +542,7 @@ export default function Purchases() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const fromCards = useRef(false);
-  const openView = (key: "new" | "history") => {
+  const openView = (key: "new" | "history" | "return") => {
     fromCards.current = true;
     navigate(`/purchases?s=${key}`);
     window.scrollTo({ top: 0 });
@@ -552,6 +555,9 @@ export default function Purchases() {
   const cards = [
     { key: "new" as const, icon: Plus, title: "New Purchase", description: "Enter a supplier's bill — items, GST and payment" },
     { key: "history" as const, icon: History, title: "Purchase History", description: "All purchase bills with dues — view, edit, print, export" },
+    ...(canReturn
+      ? [{ key: "return" as const, icon: Undo2, title: "Purchase Return", description: "Send goods back to a supplier against their bill — stock goes out, their dues come down (Debit Note)" }]
+      : []),
   ];
   const current = cards.find((c) => c.key === view);
 
@@ -601,6 +607,8 @@ export default function Purchases() {
       )}
 
       {view === "history" && <HistoryTab />}
+
+      {view === "return" && <PurchaseReturnSection isAdmin={hasRole(["admin"])} />}
     </div>
   );
 }

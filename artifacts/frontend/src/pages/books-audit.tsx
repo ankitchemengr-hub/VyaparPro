@@ -15,12 +15,11 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
-  BookOpenCheck, ArrowLeft, Loader2, Plus, Trash2, Info, Search, AlertTriangle,
+  BookOpenCheck, ArrowLeft, Loader2, Plus, Trash2, Info, Search,
   Scale, TrendingUp, Landmark, CalendarDays, NotebookPen, ArrowLeftRight, FileMinus, FilePlus,
   Receipt, BookUser, History, FileUp, Building2, Banknote, Warehouse, PackageCheck, type LucideIcon,
 } from "lucide-react";
@@ -30,6 +29,7 @@ import { BankReconTab } from "@/components/bank-recon-tab";
 import { ChequeRegisterTab } from "@/components/cheque-register";
 import { GodownsTab } from "@/components/godowns-tab";
 import { BatchesTab } from "@/components/batches-tab";
+import { PurchaseReturnForm, PurchaseReturnList } from "@/components/purchase-return";
 import { InfoTip } from "@/components/info-tip";
 import { usePlan } from "@/lib/plan";
 
@@ -720,180 +720,13 @@ function ContraTab({ from, to, isAdmin }: { from: string; to: string; isAdmin: b
 }
 
 // ── Debit Note (purchase return) ─────────────────────────────────────
-
-interface PurchaseBill { id: number; billNo: string; vendorBillNo: string | null; billDate: string; isGst: boolean; vendorName: string | null; grandTotal: number }
-interface ReturnableItem { purchaseItemId: number; productName: string; unit: string; taxPct: number; qty: number; amount: number; returnableQty: number; currentStock: number }
-interface DebitNote {
-  id: number; returnNo: string; date: string; billNo: string; vendorName: string | null; reason: string | null;
-  grandTotal: number; totalTax: number; status: string; createdByName: string | null; isGst: boolean;
-  items: { productName: string; qty: number; unit: string; amount: number }[];
-}
+// The same form and list as Purchases → Purchase Return (components/purchase-return.tsx).
 
 function DebitNoteTab({ from, to, isAdmin }: { from: string; to: string; isAdmin: boolean }) {
-  const { toast } = useToast();
-  const qc = useQueryClient();
-  const [search, setSearch] = React.useState("");
-  const [bill, setBill] = React.useState<PurchaseBill | null>(null);
-  const [qtys, setQtys] = React.useState<Record<number, string>>({});
-  const [reason, setReason] = React.useState("");
-  const [saving, setSaving] = React.useState(false);
-
-  const { data: bills } = useQuery<PurchaseBill[]>({
-    queryKey: ["/api/purchase-returns/bills", search],
-    queryFn: () => getJson(`/api/purchase-returns/bills?search=${encodeURIComponent(search.trim())}`),
-    enabled: !bill,
-  });
-  const { data: items } = useQuery<ReturnableItem[]>({
-    queryKey: ["/api/purchase-returns/bills", bill?.id, "items"],
-    queryFn: () => getJson(`/api/purchase-returns/bills/${bill!.id}/items`),
-    enabled: !!bill,
-  });
-  const { data: notes, isLoading, error } = useQuery<DebitNote[]>({
-    queryKey: ["/api/purchase-returns", from, to],
-    queryFn: () => getJson(`/api/purchase-returns?from=${from}&to=${to}`),
-  });
-
-  const qtyOf = (it: ReturnableItem) => num(qtys[it.purchaseItemId]);
-  const total = (items ?? []).reduce((s, it) => s + (it.qty > 0 ? (it.amount / it.qty) * qtyOf(it) : 0), 0);
-  const over = (items ?? []).some((it) => qtyOf(it) > it.returnableQty + 0.0001);
-  const lowStock = (items ?? []).filter((it) => qtyOf(it) > it.currentStock + 0.0001);
-  const refresh = () => qc.invalidateQueries({
-    predicate: (q) => String(q.queryKey[0]).startsWith("/api/books/") || String(q.queryKey[0]).startsWith("/api/purchase-returns"),
-  });
-
-  async function save() {
-    // Warn, never block: stock may simply not have been entered.
-    if (lowStock.length && !window.confirm(`Stock is lower than the quantity being returned for ${lowStock.map((i) => i.productName).join(", ")} — it will go below zero. Save anyway?`)) return;
-    setSaving(true);
-    try {
-      const r = await sendJson("/api/purchase-returns", "POST", {
-        purchaseId: bill!.id, reason,
-        items: (items ?? []).filter((it) => qtyOf(it) > 0).map((it) => ({ purchaseItemId: it.purchaseItemId, qty: qtyOf(it) })),
-      });
-      toast({ title: `Debit note ${r.returnNo} saved for ${rs(r.grandTotal)}` });
-      setBill(null);
-      setQtys({});
-      setReason("");
-      refresh();
-    } catch (e) {
-      toast({ title: (e as Error).message, variant: "destructive" });
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function cancel(n: DebitNote) {
-    if (!window.confirm(`Cancel ${n.returnNo}? The stock comes back and the supplier's dues go back up.`)) return;
-    try {
-      await sendJson(`/api/purchase-returns/${n.id}/cancel`, "POST");
-      toast({ title: `${n.returnNo} cancelled` });
-      refresh();
-    } catch (e) {
-      toast({ title: (e as Error).message, variant: "destructive" });
-    }
-  }
-
   return (
     <div className="space-y-4">
-      <Card>
-        <CardContent className="p-4 space-y-3">
-          <div className="font-semibold">New Debit Note — goods returned to a supplier</div>
-          {!bill ? (
-            <>
-              <div className="relative">
-                <Search className="w-4 h-4 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                <Input className="pl-8" placeholder="Search purchase bill no. or supplier" value={search} onChange={(e) => setSearch(e.target.value)} />
-              </div>
-              <div className="max-h-64 overflow-y-auto divide-y rounded-md border">
-                {(bills ?? []).length === 0 ? (
-                  <div className="p-3 text-sm text-muted-foreground">No purchase bills found.</div>
-                ) : bills!.map((b) => (
-                  <button key={b.id} type="button" className="w-full text-left p-2.5 hover:bg-muted flex justify-between gap-2" onClick={() => setBill(b)}>
-                    <span className="min-w-0">
-                      <span className="font-medium">{b.billNo}</span>
-                      {!b.isGst && <Badge variant="secondary" className="ml-1.5">Non-GST</Badge>}
-                      {b.vendorBillNo && <span className="text-xs text-muted-foreground"> · Supplier bill {b.vendorBillNo}</span>}
-                      <span className="block text-xs text-muted-foreground truncate">{b.vendorName ?? "—"} · {new Date(b.billDate).toLocaleDateString("en-IN")}</span>
-                    </span>
-                    <span className="font-mono text-sm whitespace-nowrap">{rs(b.grandTotal)}</span>
-                  </button>
-                ))}
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                <div>
-                  <b>{bill.billNo}</b> · {bill.vendorName ?? "—"}
-                  {!bill.isGst && <span className="block text-xs text-amber-700 dark:text-amber-400">Non-GST bill — stock and supplier dues change, but it stays out of these books.</span>}
-                </div>
-                <Button variant="ghost" size="sm" onClick={() => { setBill(null); setQtys({}); }}>Change bill</Button>
-              </div>
-              <div className="space-y-2">
-                {(items ?? []).map((it) => (
-                  <div key={it.purchaseItemId} className="grid grid-cols-[1fr_110px] gap-2 items-center">
-                    <div className="min-w-0">
-                      <div className="text-sm font-medium truncate">{it.productName}</div>
-                      <div className="text-[11px] text-muted-foreground">
-                        Can return {it.returnableQty} {it.unit} · In stock {it.currentStock} · GST {it.taxPct}%
-                      </div>
-                    </div>
-                    <Input
-                      inputMode="decimal" placeholder="Qty" value={qtys[it.purchaseItemId] ?? ""} disabled={it.returnableQty <= 0}
-                      onChange={(e) => setQtys({ ...qtys, [it.purchaseItemId]: e.target.value.replace(/[^0-9.]/g, "") })}
-                    />
-                  </div>
-                ))}
-              </div>
-              <Textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason, e.g. damaged / wrong item" rows={2} />
-              {over && <div className="text-xs text-destructive">A quantity is more than can still be returned.</div>}
-              {lowStock.length > 0 && !over && (
-                <div className="flex gap-1.5 text-xs text-amber-700 dark:text-amber-400">
-                  <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" /> Stock is lower than the quantity for {lowStock.map((i) => i.productName).join(", ")}.
-                </div>
-              )}
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-sm">Debit note value <b className="font-mono">{rs(total)}</b></div>
-                <Button onClick={save} disabled={saving || total <= 0 || over}>
-                  {saving && <Loader2 className="w-4 h-4 mr-2 animate-spin" />} Save Debit Note
-                </Button>
-              </div>
-            </>
-          )}
-        </CardContent>
-      </Card>
-
-      {isLoading || error ? <Loading error={error} /> : (notes ?? []).length === 0 ? (
-        <div className="py-8 text-center text-sm text-muted-foreground">No debit notes in this period.</div>
-      ) : (
-        <div className="space-y-2">
-          {notes!.map((n) => (
-            <Card key={n.id} className={n.status === "cancelled" ? "opacity-60" : ""}>
-              <CardContent className="p-3 sm:p-4 space-y-1.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="font-semibold">{n.returnNo}</span>
-                    <span className="text-xs text-muted-foreground">{fmtDate(n.date)} · Bill {n.billNo}</span>
-                    {!n.isGst && <Badge variant="secondary">Non-GST</Badge>}
-                    {n.status === "cancelled" && <Badge variant="secondary">Cancelled</Badge>}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono font-semibold">{rs(n.grandTotal)}</span>
-                    {isAdmin && n.status === "saved" && (
-                      <Button size="sm" variant="ghost" className="text-destructive print:hidden" onClick={() => cancel(n)}>Cancel</Button>
-                    )}
-                  </div>
-                </div>
-                <div className="text-sm">{n.vendorName ?? "—"}</div>
-                <div className="text-xs text-muted-foreground">
-                  {n.items.map((i) => `${i.productName} × ${i.qty} ${i.unit}`).join(", ")}
-                  {n.reason ? ` · ${n.reason}` : ""}
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      )}
+      <PurchaseReturnForm />
+      <PurchaseReturnList from={from} to={to} isAdmin={isAdmin} />
     </div>
   );
 }
