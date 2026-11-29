@@ -592,14 +592,20 @@ export default function Billing() {
     return () => document.removeEventListener("mousedown", handler);
   }, [searchOpen]);
 
+  // The bill is in three steps (Customer → Items → Review) on every screen,
+  // so a keyboard jump first opens the step its field lives on.
   const focusProductSearch = () => {
+    setMobileStep(2);
     setSearchOpen(true);
-    searchRef.current?.querySelector("input")?.focus();
+    setTimeout(() => searchRef.current?.querySelector("input")?.focus(), 0);
   };
   const focusBillDiscount = () => {
     setSearchOpen(false);
-    const el = document.getElementById("input-bill-discount") as HTMLInputElement | null;
-    if (el) { el.focus(); el.select(); }
+    setMobileStep(3);
+    setTimeout(() => {
+      const el = document.getElementById("input-bill-discount") as HTMLInputElement | null;
+      if (el) { el.focus(); el.select(); }
+    }, 0);
   };
 
   // Desktop-only keyboard shortcuts (Ctrl/Cmd+S save; "/" or Alt+N focus the
@@ -1080,7 +1086,7 @@ export default function Billing() {
     : (DOC_TYPE_OPTIONS.find((o) => o.value === docType)?.label ?? "Invoice");
   // Phone steps: tailwind classes that hide a section unless its step is the
   // current one — md and up always shows it, so desktop is unchanged.
-  const stepCls = (s: 1 | 2 | 3) => (mobileStep === s ? "" : "hidden md:block");
+  const stepCls = (s: 1 | 2 | 3) => (mobileStep === s ? "" : "hidden");
   const goToStep = (s: 1 | 2 | 3) => {
     setMobileStep(s);
     setSearchOpen(false);
@@ -1097,8 +1103,8 @@ export default function Billing() {
         <div className="flex items-center gap-3 flex-wrap">
           <Button variant="ghost" size="icon" className="shrink-0"
             onClick={() => {
-              // Phone: back steps through the flow first; desktop always leaves.
-              if (mobileStep > 1 && !window.matchMedia("(min-width: 768px)").matches) goToStep((mobileStep - 1) as 1 | 2);
+              // Back steps through the flow first, then leaves.
+              if (mobileStep > 1) goToStep((mobileStep - 1) as 1 | 2);
               else exitBilling();
             }}
             data-testid="button-back-catalog">
@@ -1146,7 +1152,7 @@ export default function Billing() {
       </div>
 
       {/* Phone step bar — tap a step to jump to it. */}
-      <div className="md:hidden grid grid-cols-3 gap-2" data-testid="billing-mobile-steps">
+      <div className="grid grid-cols-3 gap-2" data-testid="billing-mobile-steps">
         {(["Customer", "Items", "Review"] as const).map((label, i) => {
           const s = (i + 1) as 1 | 2 | 3;
           return (
@@ -1162,8 +1168,8 @@ export default function Billing() {
         })}
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-3">
-        <div className={`lg:col-span-2 space-y-5 min-w-0 ${mobileStep === 3 ? "hidden md:block" : ""}`}>
+      <div className="grid gap-5">
+        <div className={`space-y-5 min-w-0 ${mobileStep === 3 ? "hidden" : ""}`}>
           {/* Phone step 1: document type as tap chips (desktop has the dropdowns in the header). */}
           {mobileStep === 1 && (
             <Card className="md:hidden">
@@ -1582,9 +1588,9 @@ export default function Billing() {
           </Card>
         </div>
 
-        <div className={`space-y-5 min-w-0 ${stepCls(3)}`}>
-          {/* Phone step 3: what's being billed, with a jump back to step 1. */}
-          <Card className="md:hidden">
+        <div className={`space-y-5 min-w-0 max-w-3xl w-full ${stepCls(3)}`}>
+          {/* Step 3: what's being billed, with a jump back to step 1. */}
+          <Card>
             <CardContent className="pt-4 pb-4 flex flex-wrap items-start gap-3">
               <div className="w-9 h-9 rounded-full bg-primary/10 text-primary flex items-center justify-center shrink-0">
                 <User className="w-4 h-4" />
@@ -1703,7 +1709,7 @@ export default function Billing() {
       </div>
 
       {/* Phone sticky bar: running total + the one action for this step. */}
-      <div className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/85 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] flex items-center gap-3"
+      <div className={`fixed bottom-0 inset-x-0 z-30 border-t bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/85 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] flex items-center gap-3 md:static md:rounded-lg md:border md:pb-3 ${mobileStep === 3 ? "md:hidden" : ""}`}
         data-testid="billing-mobile-bar">
         {mobileStep < 3 ? (
           <>
