@@ -3,7 +3,6 @@ import { eq } from "drizzle-orm";
 import { db, usersTable, companiesTable, pool } from "@workspace/db";
 import {
   UpdateAppSettingsBody,
-  UpdateNumberSeriesParams,
   UpdateNumberSeriesBody,
   UpdatePrintSettingsBody,
 } from "@workspace/api-zod";
@@ -328,8 +327,11 @@ router.get("/number-series", requireAdmin, async (req, res): Promise<void> => {
 
 // PUT /number-series/:seriesType — update a series config (admin only).
 router.put("/number-series/:seriesType", requireAdmin, async (req, res): Promise<void> => {
-  const params = UpdateNumberSeriesParams.safeParse(req.params);
-  if (!params.success) {
+  // Every series shown on Settings → Document Sequences can be saved (the
+  // generated schema only knew invoice / order / quotation, so GST invoice,
+  // receipts, returns… were refused).
+  const seriesType = String(req.params.seriesType) as SeriesType;
+  if (!ALL_SERIES_TYPES.includes(seriesType)) {
     res.status(400).json({ error: "Invalid series type" });
     return;
   }
@@ -338,7 +340,22 @@ router.put("/number-series/:seriesType", requireAdmin, async (req, res): Promise
     res.status(400).json({ error: "Invalid input", details: body.error.issues });
     return;
   }
-  const seriesType = params.data.seriesType as SeriesType;
+  // The format (e.g. "INV/FY/SEQ") isn't in the generated schema, which strips
+  // unknown keys — read it from the raw body so the typed format is saved
+  // instead of the default.
+  let formatString: string | undefined;
+  const rawFormat = (req.body ?? {}).formatString;
+  if (rawFormat != null && rawFormat !== "") {
+    if (typeof rawFormat !== "string" || rawFormat.trim().length > 60) {
+      res.status(400).json({ error: "Format must be text up to 60 characters" });
+      return;
+    }
+    if (!rawFormat.includes("SEQ")) {
+      res.status(400).json({ error: "Format must contain SEQ (the running number), e.g. INV/FY/SEQ" });
+      return;
+    }
+    formatString = rawFormat.trim();
+  }
   const d = SERIES_TYPE_DEFAULTS[seriesType];
   const b = body.data;
   const session = (req as any).session;
@@ -379,7 +396,7 @@ router.put("/number-series/:seriesType", requireAdmin, async (req, res): Promise
       b.startNumber ?? d.startNumber,
       b.nextNumber ?? d.startNumber,
       resetRule,
-      (b as { formatString?: string }).formatString ?? d.formatString,
+      formatString ?? d.formatString,
       periodKey,
     ],
   );
