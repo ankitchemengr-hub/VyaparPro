@@ -1,7 +1,7 @@
-// Customer Orders → New Order, laid out like Create Invoice: first the
-// customer (a saved mobile fills the name by itself; or search by name; a new
-// customer is saved before the items), then the items — search / scan, Enter
-// to add, quantity typed straight in. An order carries no rates; prices are
+// Customer Orders → New Order, laid out like Create Invoice on one screen: a
+// Customer box (tap it to pick or change — a saved mobile fills the name by
+// itself, or search by name, or save a new customer) and, separately, the
+// Order Items — search / scan, Enter to add, quantity typed straight in. An order carries no rates; prices are
 // set when the invoice is made from it.
 import { useEffect, useRef, useState } from "react";
 import {
@@ -21,6 +21,7 @@ import { Input } from "@/components/ui/input";
 import { NumberInput } from "@/components/ui/number-input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { matchProducts } from "@/lib/product-match";
 import { Search, Loader2, Send, CheckCircle, User, Phone, MapPin, ArrowRight, Plus, Minus, Trash2 } from "lucide-react";
 
@@ -49,53 +50,57 @@ const toCustomer = (e: any): Customer => ({
 
 export function NewOrderForm({ onDone }: { onDone: () => void }) {
   const [customer, setCustomer] = useState<Customer | null>(null);
-  const [step, setStep] = useState<1 | 2>(1);
+  const [picking, setPicking] = useState(true);
   const today = new Date().toLocaleDateString("en-IN");
 
   return (
-    <div className="space-y-4 max-w-4xl">
-      <div className="grid grid-cols-2 gap-2" data-testid="new-order-steps">
-        {(["Customer", "Items"] as const).map((label, i) => {
-          const s = (i + 1) as 1 | 2;
-          const reachable = s === 1 || !!customer;
-          return (
-            <button key={label} type="button" disabled={!reachable} onClick={() => setStep(s)} className="flex flex-col gap-1.5 text-left disabled:opacity-60">
-              <span className={`h-1 rounded-full ${s <= step ? "bg-primary" : "bg-muted"}`} />
-              <span className={`text-[11px] font-semibold uppercase tracking-wide ${step === s ? "text-primary" : "text-muted-foreground"}`}>{s}. {label}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      {step === 1 ? (
-        <CustomerStep
-          value={customer}
-          onPick={setCustomer}
-          onNext={() => { setStep(2); window.scrollTo({ top: 0 }); }}
-        />
-      ) : (
-        <>
-          <Card>
-            <CardContent className="p-4 flex items-start justify-between gap-4">
+    <div className="space-y-4">
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base flex items-center gap-2"><User className="w-4 h-4 text-primary" /> Customer Details</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <button
+            type="button"
+            onClick={() => setPicking(true)}
+            className="w-full text-left flex items-start justify-between gap-4 rounded-md -m-2 p-2 hover:bg-accent transition-colors"
+            data-testid="button-change-customer"
+          >
+            {customer ? (
               <div className="space-y-1 min-w-0">
-                <div className="font-semibold text-lg leading-tight" data-testid="text-order-customer">{customer!.name}</div>
+                <div className="font-semibold text-lg leading-tight" data-testid="text-order-customer">{customer.name}</div>
                 <div className="flex items-center gap-4 text-sm text-muted-foreground flex-wrap">
-                  {customer!.mobile && <span className="flex items-center gap-1"><Phone className="w-3 h-3" />{customer!.mobile}</span>}
-                  {customer!.place && <span className="flex items-center gap-1"><MapPin className="w-3 h-3" />{customer!.place}</span>}
+                  {customer.mobile && <span className="flex items-center gap-1"><Phone className="w-3 h-3" />{customer.mobile}</span>}
+                  {customer.place && <span className="flex items-center gap-1"><MapPin className="w-3 h-3" />{customer.place}</span>}
                 </div>
                 <div className="text-xs text-muted-foreground">Order date: {today}</div>
               </div>
-              <Button variant="ghost" size="sm" onClick={() => setStep(1)} data-testid="button-change-customer">Change</Button>
-            </CardContent>
-          </Card>
-          <ItemsStep customer={customer!} onDone={onDone} />
-        </>
-      )}
+            ) : (
+              <div className="flex items-center gap-2 text-muted-foreground">
+                <Search className="w-4 h-4" /> Tap to select the customer (mobile or name)
+              </div>
+            )}
+            <span className="shrink-0 text-sm font-medium text-primary">{customer ? "Change" : "Select"}</span>
+          </button>
+        </CardContent>
+      </Card>
+
+      <ItemsStep customer={customer} onNeedCustomer={() => setPicking(true)} onDone={onDone} />
+
+      <Dialog open={picking} onOpenChange={setPicking}>
+        <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2"><User className="w-4 h-4" /> {customer ? "Change customer" : "Select customer"}</DialogTitle>
+            <DialogDescription>Search by mobile or name, or add a new customer.</DialogDescription>
+          </DialogHeader>
+          <CustomerStep value={customer} onPick={setCustomer} onNext={() => setPicking(false)} />
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
 
-// ── Step 1: customer ───────────────────────────────────────────────────────
+// ── Customer picker (dialog) ───────────────────────────────────────────────────────
 
 function CustomerStep({ value, onPick, onNext }: { value: Customer | null; onPick: (c: Customer | null) => void; onNext: () => void }) {
   const { toast } = useToast();
@@ -114,7 +119,10 @@ function CustomerStep({ value, onPick, onNext }: { value: Customer | null; onPic
   // A saved number fills the customer straight away.
   useEffect(() => {
     if (mode !== "mobile" || mobile.length !== 10 || looking || !lookup) return;
-    if (lookup.found && lookup.entity && value?.id !== lookup.entity.id) onPick(toCustomer(lookup.entity));
+    if (lookup.found && lookup.entity && value?.id !== lookup.entity.id) {
+      onPick(toCustomer(lookup.entity));
+      onNext();
+    }
   }, [lookup, looking, mobile, mode]); // eslint-disable-line react-hooks/exhaustive-deps
   const notFound = mode === "mobile" && mobile.length === 10 && !looking && lookup && !lookup.found;
 
@@ -158,11 +166,7 @@ function CustomerStep({ value, onPick, onNext }: { value: Customer | null; onPic
   };
 
   return (
-    <Card>
-      <CardHeader className="pb-3">
-        <CardTitle className="text-base flex items-center gap-2"><User className="w-4 h-4 text-primary" /> Customer Details</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-4">
+    <div className="space-y-4">
         <div className="grid grid-cols-2 gap-2">
           <Button type="button" size="sm" variant={mode === "mobile" ? "default" : "outline"} onClick={() => setMode("mobile")} data-testid="button-search-mode-mobile">By Mobile</Button>
           <Button type="button" size="sm" variant={mode === "name" ? "default" : "outline"} onClick={() => setMode("name")} data-testid="button-search-mode-name">By Name</Button>
@@ -267,26 +271,25 @@ function CustomerStep({ value, onPick, onNext }: { value: Customer | null; onPic
             </div>
             <Button className="w-full" onClick={saveNew} disabled={createEntity.isPending} data-testid="button-save-customer">
               {createEntity.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-              Save customer &amp; add items <ArrowRight className="w-4 h-4 ml-1.5" />
+              Save customer <ArrowRight className="w-4 h-4 ml-1.5" />
             </Button>
           </div>
         )}
 
         {value && (
           <Button className="w-full h-11" onClick={onNext} data-testid="button-next-items">
-            Next: Add items <ArrowRight className="w-4 h-4 ml-1.5" />
+            Use this customer
           </Button>
         )}
-      </CardContent>
-    </Card>
+    </div>
   );
 }
 
-// ── Step 2: items ──────────────────────────────────────────────────────────
+// ── Items ──────────────────────────────────────────────────────────
 
 interface Line { productId: number; name: string; unit: string; qty: number }
 
-function ItemsStep({ customer, onDone }: { customer: Customer; onDone: () => void }) {
+function ItemsStep({ customer, onNeedCustomer, onDone }: { customer: Customer | null; onNeedCustomer: () => void; onDone: () => void }) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { data: products = [] } = useListProducts({ forSale: true });
@@ -337,6 +340,11 @@ function ItemsStep({ customer, onDone }: { customer: Customer; onDone: () => voi
       toast({ title: "Add at least one item", variant: "destructive" });
       return;
     }
+    if (!customer) {
+      toast({ title: "Select the customer first", variant: "destructive" });
+      onNeedCustomer();
+      return;
+    }
     createOrder.mutate(
       {
         data: {
@@ -370,7 +378,6 @@ function ItemsStep({ customer, onDone }: { customer: Customer; onDone: () => voi
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
             <Input
               ref={searchInput}
-              autoFocus
               value={query}
               onChange={(e) => { setQuery(e.target.value); setOpen(true); }}
               onFocus={() => setOpen(true)}
