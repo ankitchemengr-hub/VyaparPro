@@ -1,7 +1,8 @@
 // Customer Orders → one order on its own page, laid out like an invoice:
 // customer, items and quantities (an order carries no rates — prices are set
 // when the invoice is made); then status update and "Create Invoice".
-import { useState } from "react";
+// Share sends the order as an image (WhatsApp etc. via the phone's share sheet).
+import { useRef, useState } from "react";
 import { useLocation, useParams } from "wouter";
 import {
   useGetCustomerOrder,
@@ -20,7 +21,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/use-auth";
-import { ArrowLeft, Loader2, FileText, Printer } from "lucide-react";
+import { ArrowLeft, Loader2, FileText, Printer, Share2 } from "lucide-react";
+import { shareInvoiceImage } from "@/lib/share-invoice";
 
 export const ORDER_STATUSES = [
   "pending",
@@ -69,6 +71,26 @@ export default function CustomerOrderDetail() {
   const [remarks, setRemarks] = useState("");
   const status = (detail?.status ?? "pending") as OrderStatus;
   const chosen: OrderStatus = newStatus ?? (status === "pending" ? "processing" : status);
+
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const [sharing, setSharing] = useState(false);
+  const share = async () => {
+    if (!sheetRef.current || !detail) return;
+    setSharing(true);
+    try {
+      const no = detail.orderNo ?? `#${detail.id}`;
+      const how = await shareInvoiceImage(sheetRef.current, {
+        fileName: `Order-${String(no).replace(/[^A-Za-z0-9_-]+/g, "-")}.png`,
+        title: `Order ${no}`,
+        text: `Order ${no} — ${detail.customerName}`,
+      });
+      if (how === "downloaded") toast({ title: "Image downloaded", description: "Attach it in WhatsApp to send." });
+    } catch (err: any) {
+      if (err?.name !== "AbortError") toast({ title: "Could not share", description: err?.message ?? "Please try again", variant: "destructive" });
+    } finally {
+      setSharing(false);
+    }
+  };
 
   const back = () => {
     if (window.history.length > 1) window.history.back();
@@ -142,7 +164,7 @@ export default function CustomerOrderDetail() {
   const placed = new Date(detail.createdAt);
 
   return (
-    <div className="p-4 sm:p-6 space-y-5 max-w-4xl mx-auto print:p-0 print:max-w-none">
+    <div className="p-3 sm:p-6 space-y-4 max-w-4xl mx-auto min-w-0 print:p-0 print:max-w-none">
       {/* Toolbar */}
       <div className="flex flex-wrap items-center gap-2 print:hidden">
         <Button variant="outline" size="sm" onClick={back} data-testid="button-back">
@@ -150,6 +172,16 @@ export default function CustomerOrderDetail() {
         </Button>
         <Badge className={badge.className} data-testid={`status-${status}`}>{badge.label}</Badge>
         <div className="ml-auto flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={share}
+            disabled={sharing}
+            className="border-green-400 text-green-700 hover:bg-green-50"
+            data-testid="button-share-order"
+          >
+            {sharing ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> : <Share2 className="h-4 w-4 mr-1.5" />}Share
+          </Button>
           <Button variant="outline" size="sm" onClick={() => window.print()} data-testid="button-print-order">
             <Printer className="h-4 w-4 sm:mr-2" /><span className="hidden sm:inline">Print</span>
           </Button>
@@ -161,59 +193,61 @@ export default function CustomerOrderDetail() {
         </div>
       </div>
 
-      {/* The order, like a bill */}
-      <Card className="print:border-0 print:shadow-none">
-        <CardContent className="p-4 sm:p-8 space-y-6">
-          <div className="flex flex-wrap items-start justify-between gap-4 border-b pb-4">
-            <div>
-              <div className="text-xs uppercase tracking-wider text-muted-foreground">Order</div>
-              <div className="text-2xl font-bold" data-testid="text-order-no">{detail.orderNo ?? `#${detail.id}`}</div>
+      {/* The order, like a bill (this is also what Share captures) */}
+      <div ref={sheetRef} className="bg-white text-slate-900 rounded-lg">
+      <Card className="print:border-0 print:shadow-none overflow-hidden bg-white text-slate-900">
+        <CardContent className="p-4 sm:p-8 space-y-5 min-w-0">
+          <div className="flex items-start justify-between gap-3 border-b pb-3">
+            <div className="min-w-0">
+              <div className="text-[11px] uppercase tracking-wider text-slate-500">Order No.</div>
+              <div className="text-sm font-semibold font-mono break-all" data-testid="text-order-no">{detail.orderNo ?? `#${detail.id}`}</div>
             </div>
-            <div className="text-right text-sm">
-              <div className="text-muted-foreground">Order date</div>
+            <div className="text-right text-sm shrink-0">
+              <div className="text-[11px] uppercase tracking-wider text-slate-500">Order date</div>
               <div className="font-medium">{placed.toLocaleDateString("en-IN")}</div>
               <div className="text-xs text-muted-foreground">{placed.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</div>
             </div>
           </div>
 
-          <div>
-            <div className="text-xs uppercase tracking-wider text-muted-foreground mb-1">Customer</div>
+          <div className="min-w-0 break-words">
+            <div className="text-[11px] uppercase tracking-wider text-slate-500 mb-1">Customer</div>
             <div className="text-lg font-semibold" data-testid="text-customer-name">{detail.customerName}</div>
             {detail.customerMobile && <div className="text-sm">{detail.customerMobile}</div>}
-            {address && <div className="text-sm text-muted-foreground">{address}</div>}
-            {(entity as any)?.gstin && <div className="text-sm text-muted-foreground">GSTIN: {(entity as any).gstin}</div>}
+            {address && <div className="text-sm text-slate-500">{address}</div>}
+            {(entity as any)?.gstin && <div className="text-sm text-slate-500">GSTIN: {(entity as any).gstin}</div>}
           </div>
 
-          <div className="overflow-x-auto -mx-4 sm:mx-0">
-            <table className="w-full text-sm sm:text-base tabular-nums">
-              <thead>
-                <tr className="border-y bg-muted/50 text-left">
-                  <th className="py-2.5 px-3 w-10">#</th>
-                  <th className="py-2.5 px-3">Item</th>
-                  <th className="py-2.5 px-3 text-right">Qty</th>
+          <table className="w-full table-fixed text-sm tabular-nums">
+            <thead>
+              <tr className="border-y bg-slate-100 text-left text-xs text-slate-600">
+                <th className="py-2 pl-2 pr-1 w-7 font-medium">#</th>
+                <th className="py-2 px-2 font-medium">Item</th>
+                <th className="py-2 pl-2 pr-2 w-24 text-right font-medium">Qty</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(detail.items ?? []).map((it: any, i: number) => (
+                <tr key={it.id} className="border-b align-top" data-testid={`row-item-${it.id}`}>
+                  <td className="py-2 pl-2 pr-1 text-xs text-slate-500">{i + 1}</td>
+                  <td className="py-2 px-2 break-words">
+                    <div className="font-medium leading-snug">{it.productName}</div>
+                    {it.workloadCardId && <div className="text-[11px] text-slate-500 print:hidden">Workload #{it.workloadCardId}</div>}
+                  </td>
+                  <td className="py-2 pl-2 pr-2 text-right font-semibold">
+                    {Number(it.qty).toLocaleString("en-IN")}
+                    {it.unit && <div className="text-[11px] font-normal text-slate-500">{it.unit}</div>}
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {(detail.items ?? []).map((it: any, i: number) => (
-                  <tr key={it.id} className="border-b" data-testid={`row-item-${it.id}`}>
-                    <td className="py-2.5 px-3 text-muted-foreground">{i + 1}</td>
-                    <td className="py-2.5 px-3">
-                      <div className="font-medium">{it.productName}</div>
-                      {it.workloadCardId && <div className="text-xs text-muted-foreground print:hidden">Workload #{it.workloadCardId}</div>}
-                    </td>
-                    <td className="py-2.5 px-3 text-right whitespace-nowrap font-semibold">{Number(it.qty).toLocaleString("en-IN")} {it.unit ?? ""}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+              ))}
+            </tbody>
+          </table>
 
           <div className="flex justify-end">
-            <div className="w-full sm:w-72 space-y-1.5 text-sm sm:text-base">
-              <div className="flex justify-between text-muted-foreground">
+            <div className="w-full sm:w-72 space-y-1.5 text-sm">
+              <div className="flex justify-between text-slate-500">
                 <span>Items</span><span>{(detail.items ?? []).length}</span>
               </div>
-              <div className="flex justify-between border-t pt-2 text-lg font-bold">
+              <div className="flex justify-between border-t pt-2 text-base font-bold">
                 <span>Total qty</span>
                 <span data-testid="text-order-qty">{(detail.items ?? []).reduce((n: number, it: any) => n + Number(it.qty || 0), 0).toLocaleString("en-IN")}</span>
               </div>
@@ -221,13 +255,14 @@ export default function CustomerOrderDetail() {
           </div>
 
           {(detail.notes || detail.adminRemarks) && (
-            <div className="rounded-md bg-muted/40 p-3 text-sm space-y-1">
-              {detail.notes && <div><span className="text-muted-foreground">Note: </span>{detail.notes}</div>}
-              {detail.adminRemarks && <div><span className="text-muted-foreground">Remarks: </span>{detail.adminRemarks}</div>}
+            <div className="rounded-md bg-slate-50 p-3 text-sm space-y-1 break-words">
+              {detail.notes && <div><span className="text-slate-500">Note: </span>{detail.notes}</div>}
+              {detail.adminRemarks && <div><span className="text-slate-500">Remarks: </span>{detail.adminRemarks}</div>}
             </div>
           )}
         </CardContent>
       </Card>
+      </div>
 
       {canUpdate && status !== "done" && status !== "cancelled" && (
         <Card className="print:hidden">
