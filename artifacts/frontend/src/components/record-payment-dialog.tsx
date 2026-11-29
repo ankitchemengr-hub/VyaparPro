@@ -30,6 +30,7 @@ import {
   CheckCircle2, Hash, Printer,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { InfoTip } from "@/components/info-tip";
 import { useAuth } from "@/contexts/use-auth";
 import { useGetPrintSettings } from "@workspace/api-client-react";
 import { FALLBACK_PRINT_SETTINGS } from "@/components/invoice-templates/defaults";
@@ -429,7 +430,18 @@ export function RecordPaymentDialog({
             )}
 
             <div className="space-y-1.5">
-              <Label htmlFor="pay-amount">Amount Received (₹)</Label>
+              <Label htmlFor="pay-amount" className="flex items-center gap-1">
+                Amount Received (₹)
+                <InfoTip
+                  className="static h-4 w-4"
+                  side="bottom"
+                  align="start"
+                  title="How the payment is applied"
+                  text={maxAmount != null
+                    ? "Payment first clears this customer's old balance (opening / older dues), then the oldest bill, then newer ones — this bill is paid only after everything older is cleared."
+                    : "Not tied to a specific invoice — clears this customer's old balance first, then the oldest outstanding invoice, then newer ones; any amount beyond what's owed becomes advance credit."}
+                />
+              </Label>
               <NumberInput
                 id="pay-amount"
                 min={0}
@@ -438,21 +450,25 @@ export function RecordPaymentDialog({
                 onChange={(v) => setAmount(v)}
                 data-testid="input-pay-amount"
               />
-              {maxAmount != null ? (
+              {maxAmount != null && (
                 <p className="text-xs text-muted-foreground">
                   Balance due: ₹{Number(maxAmount).toLocaleString()}{totalAmount != null ? ` of ₹${Number(totalAmount).toLocaleString()}` : ""}
-                  {" — payment first clears this customer's old balance (opening / older dues), then the oldest bill, then newer ones — this bill is paid only after everything older is cleared."}
-                </p>
-              ) : (
-                <p className="text-xs text-muted-foreground">
-                  Not tied to a specific invoice — clears this customer's old balance first, then the oldest outstanding invoice, then newer ones; any amount beyond what's owed becomes advance credit.
                 </p>
               )}
             </div>
 
             {canDiscount && (
               <div className="space-y-1.5">
-                <Label htmlFor="pay-discount">Discount (₹) <span className="text-muted-foreground font-normal">(optional)</span></Label>
+                <Label htmlFor="pay-discount" className="flex items-center gap-1">
+                  Discount (₹) <span className="text-muted-foreground font-normal">(optional)</span>
+                  <InfoTip
+                    className="static h-4 w-4"
+                    side="bottom"
+                    align="start"
+                    title="Discount"
+                    text={'Clears the customer\'s balance like cash, and goes to Expenses under "Discount". Amount received + discount together settle the bill.'}
+                  />
+                </Label>
                 <NumberInput
                   id="pay-discount"
                   min={0}
@@ -468,10 +484,9 @@ export function RecordPaymentDialog({
                   }}
                   data-testid="input-pay-discount"
                 />
-                <p className="text-xs text-muted-foreground">
-                  Clears the customer's balance like cash, and goes to Expenses under "Discount".
-                  {discount > 0 && ` Settles ₹${settled.toLocaleString()} in total.`}
-                </p>
+                {discount > 0 && (
+                  <p className="text-xs text-muted-foreground">Settles ₹{settled.toLocaleString()} in total.</p>
+                )}
                 {maxAmount != null && settled > Number(maxAmount) + 0.005 && (
                   <p className="text-xs text-amber-600">
                     Cash + discount is more than this bill's balance due — the extra goes to older dues or becomes advance credit.

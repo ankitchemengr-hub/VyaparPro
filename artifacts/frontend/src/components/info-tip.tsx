@@ -6,8 +6,9 @@ import { Info } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 
-export function InfoTip({ text, title, className, iconClassName, side = "top" }: {
+export function InfoTip({ text, title, className, iconClassName, side = "top", align = "end" }: {
   text: string; title?: string; className?: string; iconClassName?: string; side?: "top" | "bottom";
+  align?: "start" | "center" | "end";
 }) {
   const [open, setOpen] = useState(false);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -41,7 +42,8 @@ export function InfoTip({ text, title, className, iconClassName, side = "top" }:
       </PopoverTrigger>
       <PopoverContent
         side={side}
-        align="end"
+        align={align}
+        collisionPadding={8}
         className="w-64 p-3 text-xs leading-snug"
         onMouseEnter={keep}
         onMouseLeave={hideSoon}
