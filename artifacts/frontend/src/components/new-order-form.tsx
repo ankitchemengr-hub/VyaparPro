@@ -22,7 +22,7 @@ import { NumberInput } from "@/components/ui/number-input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { matchProducts } from "@/lib/product-match";
-import { Search, Loader2, Send, CheckCircle, User, Phone, MapPin, ArrowRight, X, Plus } from "lucide-react";
+import { Search, Loader2, Send, CheckCircle, User, Phone, MapPin, ArrowRight, Plus, Minus, Trash2 } from "lucide-react";
 
 interface Customer {
   id: number;
@@ -422,24 +422,28 @@ function ItemsStep({ customer, onDone }: { customer: Customer; onDone: () => voi
           {!lines.length ? (
             <div className="text-center py-10 text-sm text-muted-foreground">No items — search above to add products</div>
           ) : (
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-y bg-muted/40 text-left text-xs">
-                  <th className="py-2 px-3 w-8">#</th>
-                  <th className="py-2 px-3">Item</th>
-                  <th className="py-2 px-3 w-32 text-right">Qty</th>
-                  <th className="py-2 px-2 w-10" />
-                </tr>
-              </thead>
-              <tbody>
-                {lines.map((l, i) => (
-                  <tr key={l.productId} className="border-b" data-testid={`order-line-${l.productId}`}>
-                    <td className="py-2 px-3 text-muted-foreground">{i + 1}</td>
-                    <td className="py-2 px-3">
-                      <div className="font-medium leading-tight">{l.name}</div>
-                      {l.unit && <div className="text-xs text-muted-foreground">{l.unit}</div>}
-                    </td>
-                    <td className="py-2 px-3">
+            // One line per item, as in Create Invoice: name on top (phone) or
+            // left (computer), and a full-size Qty box you can type into, with
+            // − / + beside it.
+            <div className="divide-y border-t">
+              {lines.map((l, i) => (
+                <div key={l.productId} className="p-3 sm:px-6 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:gap-4 min-w-0" data-testid={`order-line-${l.productId}`}>
+                  <div className="flex items-start gap-2 min-w-0 sm:flex-1">
+                    <span className="text-xs text-muted-foreground tabular-nums pt-0.5 w-5 shrink-0">{i + 1}.</span>
+                    <div className="min-w-0 flex-1">
+                      <div className="font-medium text-sm leading-tight break-words">{l.name}</div>
+                      {l.unit && <div className="text-[11px] text-muted-foreground">{l.unit}</div>}
+                    </div>
+                    <Button variant="ghost" size="icon" className="h-8 w-8 -mt-1 shrink-0 text-destructive hover:text-destructive sm:hidden" onClick={() => remove(l.productId)} aria-label="Remove item" data-testid={`button-remove-mobile-${l.productId}`}>
+                      <Trash2 className="w-4 h-4" />
+                    </Button>
+                  </div>
+                  <div className="flex items-center gap-2 pl-7 sm:pl-0">
+                    <Label className="text-xs text-muted-foreground shrink-0">Qty</Label>
+                    <div className="flex items-center gap-1 flex-1 sm:flex-none sm:w-48">
+                      <Button type="button" size="icon" variant="outline" className="h-11 w-11 shrink-0" disabled={l.qty <= 1} onClick={() => setQty(l.productId, Math.max(1, l.qty - 1))} aria-label="Decrease quantity" data-testid={`button-qty-minus-${l.productId}`}>
+                        <Minus className="w-4 h-4" />
+                      </Button>
                       <NumberInput
                         ref={(el) => { qtyRefs.current[l.productId] = el; }}
                         min={0}
@@ -451,19 +455,20 @@ function ItemsStep({ customer, onDone }: { customer: Customer; onDone: () => voi
                           // Enter: done with this line → back to the search for the next item.
                           if (e.key === "Enter") { e.preventDefault(); searchInput.current?.focus(); }
                         }}
-                        className="h-10 text-right text-base font-semibold"
+                        className="h-11 min-w-0 flex-1 px-1 text-center text-lg font-semibold [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                         data-testid={`input-qty-${l.productId}`}
                       />
-                    </td>
-                    <td className="py-2 px-2 text-right">
-                      <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground" onClick={() => remove(l.productId)} data-testid={`button-remove-${l.productId}`}>
-                        <X className="w-4 h-4" />
+                      <Button type="button" size="icon" variant="outline" className="h-11 w-11 shrink-0" onClick={() => setQty(l.productId, l.qty + 1)} aria-label="Increase quantity" data-testid={`button-qty-plus-${l.productId}`}>
+                        <Plus className="w-4 h-4" />
                       </Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                    </div>
+                    <Button variant="ghost" size="icon" className="hidden sm:inline-flex h-9 w-9 shrink-0 text-destructive hover:text-destructive" onClick={() => remove(l.productId)} aria-label="Remove item" data-testid={`button-remove-${l.productId}`}>
+                      <Trash2 className="w-4 h-4" />
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
           )}
         </CardContent>
       </Card>
