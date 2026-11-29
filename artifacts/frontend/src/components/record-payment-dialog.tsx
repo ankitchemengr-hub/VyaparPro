@@ -22,7 +22,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NumberInput } from "@/components/ui/number-input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { printWithTitle } from "@/lib/print-with-title";
@@ -56,13 +55,12 @@ const modeIcons: Record<PayMode, React.ReactNode> = {
   other: <IndianRupee className="w-4 h-4" />,
 };
 
-const accountTypeForMode: Record<string, string> = {
-  cash: "cash",
-  upi: "upi",
-  cheque: "bank",
-  bank_transfer: "bank",
-  other: "",
-};
+function modeForAccountType(type: string): PayMode {
+  if (type === "upi") return "upi";
+  if (type === "bank") return "bank_transfer";
+  if (type === "cash") return "cash";
+  return "other";
+}
 
 const ACCOUNT_TYPE_LABEL: Record<string, string> = { cash: "Cash", upi: "UPI", bank: "Bank" };
 
@@ -128,19 +126,17 @@ export function RecordPaymentDialog({
   } | null>(null);
   const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
 
-  // Every mode can go into any active account (a UPI payment may land in the
-  // cash account, a cheque in any bank…). Accounts of the mode's own type
-  // are listed first and picked by default.
-  const wantType = accountTypeForMode[mode];
-  const matchingAccounts = (accounts ?? [])
-    .filter((a) => a.isActive)
-    .sort((a, b) => Number(b.type === wantType) - Number(a.type === wantType));
+  // The account is picked first (one tap per account: Ankit CC, Cash, Papa…),
+  // then the mode. Any mode can go into any active account; picking an
+  // account sets the usual mode for its type, which can still be changed.
+  const matchingAccounts = (accounts ?? []).filter((a) => a.isActive);
 
   useEffect(() => {
     if (!open) return;
     setAmount(maxAmount != null ? Number(maxAmount) : 0);
     setDiscount(0);
     setMode("cash");
+    setAccountId(null);
     setRef("");
     setNotes("");
     setAccountError(false);
@@ -149,14 +145,23 @@ export function RecordPaymentDialog({
   }, [open, maxAmount]);
 
   useEffect(() => {
+    if (!open) return;
     if (!matchingAccounts.length) { setAccountId(null); return; }
-    const sameType = matchingAccounts.find((a) => a.type === wantType);
-    if (sameType) { setAccountId(sameType.id); return; }
-    if (!accountId || !matchingAccounts.some((a) => a.id === accountId)) {
-      setAccountId(matchingAccounts[0].id);
-    }
+    if (accountId && matchingAccounts.some((a) => a.id === accountId)) return;
+    const first = matchingAccounts.find((a) => a.type === "cash") ?? matchingAccounts[0];
+    setAccountId(first.id);
+    setMode(modeForAccountType(first.type));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, accounts]);
+  }, [open, accounts, accountId]);
+
+  const pickAccount = (id: number, type: string) => {
+    setAccountId(id);
+    setAccountError(false);
+    // A bank account keeps "Cheque" if that was already chosen.
+    if (!(type === "bank" && (mode === "cheque" || mode === "bank_transfer"))) {
+      setMode(modeForAccountType(type));
+    }
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -174,6 +179,9 @@ export function RecordPaymentDialog({
 
   const discountGiven = canDiscount ? discount : 0;
   const settled = amount + discountGiven;
+
+  const submitDisabled = logPayment.isPending || amount < 0 || discountGiven < 0 || settled <= 0;
+  const submitLabel = `Record ₹${amount.toLocaleString()} ${modeLabels[mode]}${discountGiven > 0 ? ` + ₹${discountGiven.toLocaleString()} off` : ""}`;
 
   const handleSubmit = () => {
     if (matchingAccounts.length > 0 && !accountId) {
@@ -395,12 +403,23 @@ export function RecordPaymentDialog({
           <div className="space-y-4 py-2 print:hidden">
             <div className="flex items-center gap-2 bg-muted/50 rounded-md px-3 py-2">
               <Hash className="w-4 h-4 text-muted-foreground shrink-0" />
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <span className="text-xs text-muted-foreground">Receipt No. (auto-generated)</span>
                 <p className="font-mono text-sm font-medium">
                   {receiptPreview ?? <span className="text-muted-foreground italic">Loading…</span>}
                 </p>
               </div>
+              <Button
+                size="sm"
+                className="shrink-0"
+                onClick={handleSubmit}
+                disabled={submitDisabled}
+                title={submitLabel}
+                data-testid="button-submit-payment-top"
+              >
+                {logPayment.isPending ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <CheckCircle2 className="w-4 h-4 mr-1" />}
+                Record
+              </Button>
             </div>
 
             {advanceCredit > 0 && (
@@ -461,6 +480,38 @@ export function RecordPaymentDialog({
               </div>
             )}
 
+            {matchingAccounts.length > 0 && (
+              <div className="space-y-1.5">
+                <Label className="flex items-center gap-1">
+                  Deposit to Account <span className="text-destructive">*</span>
+                </Label>
+                <div className={`grid grid-cols-2 sm:grid-cols-3 gap-2 ${accountError ? "rounded-md ring-1 ring-destructive p-1" : ""}`}>
+                  {matchingAccounts.map((a) => (
+                    <button
+                      key={a.id}
+                      type="button"
+                      onClick={() => pickAccount(a.id, a.type)}
+                      title={a.identifier ? `${a.name} (${a.identifier})` : a.name}
+                      className={`flex flex-col items-center justify-center rounded-md border px-2 py-1.5 text-xs font-medium transition-colors min-w-0 ${
+                        accountId === a.id
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-input bg-background hover:bg-accent hover:text-accent-foreground"
+                      }`}
+                      data-testid={`button-pay-account-${a.id}`}
+                    >
+                      <span className="truncate max-w-full">{a.name}</span>
+                      <span className={`text-[10px] font-normal ${accountId === a.id ? "opacity-80" : "text-muted-foreground"}`}>
+                        {ACCOUNT_TYPE_LABEL[a.type] ?? a.type}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+                {accountError && (
+                  <p className="text-xs text-destructive">Please select an account to deposit the payment.</p>
+                )}
+              </div>
+            )}
+
             <div className="space-y-1.5">
               <Label>Payment Mode</Label>
               <div className="grid grid-cols-3 gap-2">
@@ -468,7 +519,7 @@ export function RecordPaymentDialog({
                   <button
                     key={m}
                     type="button"
-                    onClick={() => { setMode(m); setAccountError(false); }}
+                    onClick={() => setMode(m)}
                     className={`flex items-center justify-center gap-1.5 rounded-md border px-2 py-2 text-xs font-medium transition-colors ${
                       mode === m
                         ? "border-primary bg-primary text-primary-foreground"
@@ -481,36 +532,6 @@ export function RecordPaymentDialog({
                 ))}
               </div>
             </div>
-
-            {matchingAccounts.length > 0 && (
-              <div className="space-y-1.5">
-                <Label className="flex items-center gap-1">
-                  Deposit to Account <span className="text-destructive">*</span>
-                </Label>
-                <Select
-                  value={accountId ? String(accountId) : ""}
-                  onValueChange={(v) => { setAccountId(v ? Number(v) : null); setAccountError(false); }}
-                >
-                  <SelectTrigger className={accountError ? "border-destructive" : ""}>
-                    <SelectValue placeholder="Select account (required)" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {matchingAccounts.map((a) => (
-                      <SelectItem key={a.id} value={String(a.id)}>
-                        <span className="flex items-center gap-2">
-                          <span className="font-medium">{a.name}</span>
-                          {a.identifier && <span className="text-xs text-muted-foreground">({a.identifier})</span>}
-                          <span className="text-xs text-muted-foreground">· {ACCOUNT_TYPE_LABEL[a.type] ?? a.type}</span>
-                        </span>
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {accountError && (
-                  <p className="text-xs text-destructive">Please select an account to deposit the payment.</p>
-                )}
-              </div>
-            )}
 
             <div className="space-y-1.5">
               <Label htmlFor="pay-ref">Reference / Cheque No. <span className="text-muted-foreground font-normal">(optional)</span></Label>
@@ -552,11 +573,11 @@ export function RecordPaymentDialog({
               </Button>
               <Button
                 onClick={handleSubmit}
-                disabled={logPayment.isPending || amount < 0 || discountGiven < 0 || settled <= 0}
+                disabled={submitDisabled}
                 data-testid="button-submit-payment"
               >
                 {logPayment.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-                Record ₹{amount.toLocaleString()} {modeLabels[mode]}{discountGiven > 0 ? ` + ₹${discountGiven.toLocaleString()} off` : ""}
+                {submitLabel}
               </Button>
             </>
           )}
