@@ -629,6 +629,61 @@ router.post("/invoices", async (req, res): Promise<void> => {
   }
 });
 
+// GET /invoices/:id/neighbors — the bill before and after this one (by bill
+// date, then id) for the left / right arrows on the bill screen. Same
+// visibility as opening a bill: a salesman sees only their bills, a store
+// user only the ones they made, a customer only their own, the GST
+// accountant only GST bills; quotations step through quotations, bills
+// through bills.
+router.get("/invoices/:id/neighbors", async (req, res): Promise<void> => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id)) {
+    res.status(400).json({ error: "Invalid id" });
+    return;
+  }
+  const companyId = getCompanyId(req);
+  const session = (req as any).session;
+  const { rows: [cur] } = await pool.query(
+    `SELECT id, invoice_date, invoice_type FROM invoices WHERE company_id = $1 AND id = $2`,
+    [companyId, id],
+  );
+  if (!cur) {
+    res.status(404).json({ error: "Invoice not found" });
+    return;
+  }
+  const params: unknown[] = [companyId, cur.invoice_date, id];
+  const where: string[] = ["company_id = $1"];
+  where.push(cur.invoice_type === "quotation" ? "invoice_type = 'quotation'" : "invoice_type <> 'quotation'");
+  if (session?.role !== "admin") where.push("deleted_at IS NULL");
+  if (session?.role === "salesman") {
+    params.push(session.entityId ?? -1);
+    where.push(`salesman_id = $${params.length}`);
+  } else if (session?.role === "store") {
+    params.push(session.userId ?? -1);
+    where.push(`created_by_user_id = $${params.length}`);
+  } else if (session?.role === "customer") {
+    params.push(session.entityId ?? -1);
+    where.push(`customer_id = $${params.length}`);
+  } else if (isGstAccountant(req)) {
+    where.push("invoice_type = 'gst'");
+  }
+  const scope = where.join(" AND ");
+  const [{ rows: [prev] }, { rows: [next] }] = await Promise.all([
+    pool.query(
+      `SELECT id, invoice_no FROM invoices WHERE ${scope} AND (invoice_date, id) < ($2, $3)
+        ORDER BY invoice_date DESC, id DESC LIMIT 1`, params,
+    ),
+    pool.query(
+      `SELECT id, invoice_no FROM invoices WHERE ${scope} AND (invoice_date, id) > ($2, $3)
+        ORDER BY invoice_date ASC, id ASC LIMIT 1`, params,
+    ),
+  ]);
+  res.json({
+    prev: prev ? { id: prev.id, invoiceNo: prev.invoice_no } : null,
+    next: next ? { id: next.id, invoiceNo: next.invoice_no } : null,
+  });
+});
+
 // GET /invoices/:id
 router.get("/invoices/:id", async (req, res): Promise<void> => {
   const params = GetInvoiceParams.safeParse(req.params);

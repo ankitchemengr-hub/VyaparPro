@@ -19,6 +19,7 @@ const GST_ACCOUNTANT_ALLOWED_GETS: RegExp[] = [
   /^\/invoices$/,
   /^\/invoices\/\d+$/,
   /^\/invoices\/\d+\/payment-receipts$/,
+  /^\/invoices\/\d+\/neighbors$/,
   /^\/purchases$/,
   /^\/purchases\/report$/,
   /^\/purchases\/\d+$/,

@@ -18,6 +18,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from "@/components/ui/dialog";
 import { ArrowLeft, Printer, Loader2, LayoutTemplate, IndianRupee, MessageCircle, Share2, AlertTriangle, FileOutput } from "lucide-react";
+import { InvoiceNavArrows, InvoiceNavToolbar } from "@/components/invoice-nav-arrows";
 import { ConvertQuotationDialog } from "@/components/convert-quotation-dialog";
 import { format } from "date-fns";
 import { shareInvoiceImage } from "@/lib/share-invoice";
@@ -40,6 +41,8 @@ export default function InvoiceDetail() {
   // there. Only same-app paths are honoured.
   const fromParam = new URLSearchParams(useSearch()).get("from");
   const backTo = fromParam && fromParam.startsWith("/") && !fromParam.startsWith("//") ? fromParam : null;
+  // ← / → to the previous / next bill keep the same Back target.
+  const navSearch = backTo ? `?from=${encodeURIComponent(backTo)}` : "";
   const { user } = useAuth();
   const { toast } = useToast();
   const id = Number(params?.id);
@@ -195,6 +198,7 @@ export default function InvoiceDetail() {
 
   return (
     <div className="p-6 space-y-6 max-w-5xl mx-auto print:p-0 print:max-w-none print:m-0">
+      <InvoiceNavArrows id={id} search={navSearch} />
       {/* Top toolbar */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between print:hidden no-print">
         <div className="flex items-center gap-2 flex-wrap">
@@ -216,6 +220,7 @@ export default function InvoiceDetail() {
             <ArrowLeft className="h-4 w-4 mr-1 sm:mr-2" />
             <span>{backTo ? (backTo.startsWith("/khatabook") ? "Back to Khatabook" : "Back") : isCustomer ? "Back to my bills" : "Back to invoices"}</span>
           </Button>
+          <InvoiceNavToolbar id={id} search={navSearch} />
           {isQuotation
             ? <Badge variant="outline">Quotation</Badge>
             : <Badge variant={isGst ? "default" : "secondary"}>{isGst ? "GST" : "Non-GST"}</Badge>}
