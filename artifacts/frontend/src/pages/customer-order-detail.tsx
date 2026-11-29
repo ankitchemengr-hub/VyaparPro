@@ -1,5 +1,6 @@
 // Customer Orders → one order on its own page, laid out like an invoice:
-// customer, items, total; then status update and "Create Invoice".
+// customer, items and quantities (an order carries no rates — prices are set
+// when the invoice is made); then status update and "Create Invoice".
 import { useState } from "react";
 import { useLocation, useParams } from "wouter";
 import {
@@ -43,8 +44,6 @@ export const ORDER_STATUS_LABELS: Record<string, { label: string; className: str
   done: { label: "Completed", className: "bg-emerald-100 text-emerald-800 hover:bg-emerald-100" },
   cancelled: { label: "Cancelled", className: "bg-red-100 text-red-800 hover:bg-red-100" },
 };
-
-const inr = (n: unknown) => `₹${Number(n ?? 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
 export default function CustomerOrderDetail() {
   const { id: rawId } = useParams<{ id: string }>();
@@ -192,8 +191,6 @@ export default function CustomerOrderDetail() {
                   <th className="py-2.5 px-3 w-10">#</th>
                   <th className="py-2.5 px-3">Item</th>
                   <th className="py-2.5 px-3 text-right">Qty</th>
-                  <th className="py-2.5 px-3 text-right">Rate</th>
-                  <th className="py-2.5 px-3 text-right">Amount</th>
                 </tr>
               </thead>
               <tbody>
@@ -204,9 +201,7 @@ export default function CustomerOrderDetail() {
                       <div className="font-medium">{it.productName}</div>
                       {it.workloadCardId && <div className="text-xs text-muted-foreground print:hidden">Workload #{it.workloadCardId}</div>}
                     </td>
-                    <td className="py-2.5 px-3 text-right whitespace-nowrap">{Number(it.qty).toLocaleString("en-IN")} {it.unit ?? ""}</td>
-                    <td className="py-2.5 px-3 text-right whitespace-nowrap">{inr(it.unitPrice)}</td>
-                    <td className="py-2.5 px-3 text-right whitespace-nowrap font-medium">{inr(it.lineTotal)}</td>
+                    <td className="py-2.5 px-3 text-right whitespace-nowrap font-semibold">{Number(it.qty).toLocaleString("en-IN")} {it.unit ?? ""}</td>
                   </tr>
                 ))}
               </tbody>
@@ -219,7 +214,8 @@ export default function CustomerOrderDetail() {
                 <span>Items</span><span>{(detail.items ?? []).length}</span>
               </div>
               <div className="flex justify-between border-t pt-2 text-lg font-bold">
-                <span>Total</span><span data-testid="text-order-total">{inr(detail.totalAmount)}</span>
+                <span>Total qty</span>
+                <span data-testid="text-order-qty">{(detail.items ?? []).reduce((n: number, it: any) => n + Number(it.qty || 0), 0).toLocaleString("en-IN")}</span>
               </div>
             </div>
           </div>

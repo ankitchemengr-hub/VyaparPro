@@ -1,185 +1,347 @@
-// Customer Orders → New Order: admin / store takes an order in two steps —
-// first the customer (found by mobile, or a new one), then the items.
-import { useState } from "react";
+// Customer Orders → New Order, laid out like Create Invoice: first the
+// customer (a saved mobile fills the name by itself; or search by name; a new
+// customer is saved before the items), then the items — search / scan, Enter
+// to add, quantity typed straight in. An order carries no rates; prices are
+// set when the invoice is made from it.
+import { useEffect, useRef, useState } from "react";
 import {
   useListProducts,
+  useListEntities,
   useCreateEntity,
   useCreateCustomerOrder,
   useLookupEntityByMobile,
   getListCustomerOrdersQueryKey,
+  getListEntitiesQueryKey,
   getLookupEntityByMobileQueryKey,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { NumberInput } from "@/components/ui/number-input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { Search, Plus, Minus, Loader2, Send, CheckCircle, UserRound, Pencil, ArrowRight } from "lucide-react";
+import { matchProducts } from "@/lib/product-match";
+import { Search, Loader2, Send, CheckCircle, User, Phone, MapPin, ArrowRight, X, Plus } from "lucide-react";
 
 interface Customer {
-  entityId: number | null;
+  id: number;
   name: string;
-  mobile: string;
-  district: string;
-  area: string;
-  pinCode: string;
+  mobile: string | null;
+  place: string;
 }
-const EMPTY: Customer = { entityId: null, name: "", mobile: "", district: "", area: "", pinCode: "" };
+
+function useDebounced<T>(value: T, ms: number): T {
+  const [v, setV] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => setV(value), ms);
+    return () => clearTimeout(t);
+  }, [value, ms]);
+  return v;
+}
+
+const toCustomer = (e: any): Customer => ({
+  id: e.id,
+  name: e.name ?? "",
+  mobile: e.mobile ?? null,
+  place: [e.area, e.city, e.district].filter(Boolean).join(", "),
+});
 
 export function NewOrderForm({ onDone }: { onDone: () => void }) {
+  const [customer, setCustomer] = useState<Customer | null>(null);
   const [step, setStep] = useState<1 | 2>(1);
-  const [customer, setCustomer] = useState<Customer>(EMPTY);
-  return step === 1 ? (
-    <CustomerStep value={customer} onChange={setCustomer} onNext={() => { setStep(2); window.scrollTo({ top: 0 }); }} />
-  ) : (
-    <ItemsStep customer={customer} onEditCustomer={() => setStep(1)} onDone={onDone} />
-  );
-}
+  const today = new Date().toLocaleDateString("en-IN");
 
-function StepHead({ n, title }: { n: number; title: string }) {
   return (
-    <div className="flex items-center gap-2 text-sm font-semibold">
-      <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary text-primary-foreground text-xs">{n}</span>
-      {title}
-      <span className="ml-auto text-xs font-normal text-muted-foreground">Step {n} of 2</span>
+    <div className="space-y-4 max-w-4xl">
+      <div className="grid grid-cols-2 gap-2" data-testid="new-order-steps">
+        {(["Customer", "Items"] as const).map((label, i) => {
+          const s = (i + 1) as 1 | 2;
+          const reachable = s === 1 || !!customer;
+          return (
+            <button key={label} type="button" disabled={!reachable} onClick={() => setStep(s)} className="flex flex-col gap-1.5 text-left disabled:opacity-60">
+              <span className={`h-1 rounded-full ${s <= step ? "bg-primary" : "bg-muted"}`} />
+              <span className={`text-[11px] font-semibold uppercase tracking-wide ${step === s ? "text-primary" : "text-muted-foreground"}`}>{s}. {label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {step === 1 ? (
+        <CustomerStep
+          value={customer}
+          onPick={setCustomer}
+          onNext={() => { setStep(2); window.scrollTo({ top: 0 }); }}
+        />
+      ) : (
+        <>
+          <Card>
+            <CardContent className="p-4 flex items-start justify-between gap-4">
+              <div className="space-y-1 min-w-0">
+                <div className="font-semibold text-lg leading-tight" data-testid="text-order-customer">{customer!.name}</div>
+                <div className="flex items-center gap-4 text-sm text-muted-foreground flex-wrap">
+                  {customer!.mobile && <span className="flex items-center gap-1"><Phone className="w-3 h-3" />{customer!.mobile}</span>}
+                  {customer!.place && <span className="flex items-center gap-1"><MapPin className="w-3 h-3" />{customer!.place}</span>}
+                </div>
+                <div className="text-xs text-muted-foreground">Order date: {today}</div>
+              </div>
+              <Button variant="ghost" size="sm" onClick={() => setStep(1)} data-testid="button-change-customer">Change</Button>
+            </CardContent>
+          </Card>
+          <ItemsStep customer={customer!} onDone={onDone} />
+        </>
+      )}
     </div>
   );
 }
 
-function CustomerStep({ value, onChange, onNext }: { value: Customer; onChange: (c: Customer) => void; onNext: () => void }) {
-  const set = (patch: Partial<Customer>) => onChange({ ...value, ...patch });
-  const mobile = value.mobile;
-  const { data: lookup, isFetching } = useLookupEntityByMobile(
+// ── Step 1: customer ───────────────────────────────────────────────────────
+
+function CustomerStep({ value, onPick, onNext }: { value: Customer | null; onPick: (c: Customer | null) => void; onNext: () => void }) {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const [mode, setMode] = useState<"mobile" | "name">("mobile");
+  const [mobile, setMobile] = useState(value?.mobile ?? "");
+  const [name, setName] = useState("");
+  const [area, setArea] = useState("");
+  const [district, setDistrict] = useState("");
+  const [pinCode, setPinCode] = useState("");
+
+  const { data: lookup, isFetching: looking } = useLookupEntityByMobile(
     { mobile },
-    { query: { enabled: mobile.length === 10, queryKey: getLookupEntityByMobileQueryKey({ mobile }) } },
+    { query: { enabled: mode === "mobile" && mobile.length === 10, queryKey: getLookupEntityByMobileQueryKey({ mobile }) } },
   );
-  const found = lookup?.found && lookup.entity ? lookup.entity : null;
-  const canNext = !!value.entityId || value.name.trim().length > 0;
+  // A saved number fills the customer straight away.
+  useEffect(() => {
+    if (mode !== "mobile" || mobile.length !== 10 || looking || !lookup) return;
+    if (lookup.found && lookup.entity && value?.id !== lookup.entity.id) onPick(toCustomer(lookup.entity));
+  }, [lookup, looking, mobile, mode]); // eslint-disable-line react-hooks/exhaustive-deps
+  const notFound = mode === "mobile" && mobile.length === 10 && !looking && lookup && !lookup.found;
+
+  const [nameQuery, setNameQuery] = useState("");
+  const debounced = useDebounced(nameQuery.trim(), 250);
+  const nameParams = { type: "customer" as const, search: debounced };
+  const { data: matches = [], isFetching: searching } = useListEntities(nameParams, {
+    query: { enabled: mode === "name" && debounced.length >= 1, queryKey: getListEntitiesQueryKey(nameParams) },
+  });
+  const [activeIdx, setActiveIdx] = useState(0);
+  useEffect(() => setActiveIdx(0), [debounced, matches.length]);
+
+  const createEntity = useCreateEntity();
+  const saveNew = () => {
+    if (!name.trim()) {
+      toast({ title: "Enter the customer's name", variant: "destructive" });
+      return;
+    }
+    createEntity.mutate(
+      {
+        data: {
+          type: "customer",
+          name: name.trim(),
+          mobile,
+          area: area || undefined,
+          district: district || undefined,
+          pinCode: pinCode || undefined,
+        },
+      },
+      {
+        onSuccess: (created: any) => {
+          queryClient.invalidateQueries({ queryKey: getListEntitiesQueryKey() });
+          queryClient.invalidateQueries({ queryKey: getLookupEntityByMobileQueryKey({ mobile }) });
+          toast({ title: "Customer saved", description: created.name });
+          onPick(toCustomer(created));
+          onNext();
+        },
+        onError: (err: any) => toast({ title: "Could not save the customer", description: err?.message, variant: "destructive" }),
+      },
+    );
+  };
 
   return (
     <Card>
-      <CardContent className="p-4 space-y-4">
-        <StepHead n={1} title="Customer details" />
-        <div className="space-y-1.5">
-          <Label htmlFor="no-mobile">Mobile number</Label>
-          <div className="relative">
-            <Input
-              id="no-mobile"
-              inputMode="numeric"
-              placeholder="10-digit mobile"
-              value={mobile}
-              maxLength={10}
-              onChange={(e) => set({ mobile: e.target.value.replace(/\D/g, ""), entityId: null })}
-              className="font-mono pr-9"
-              data-testid="input-customer-mobile"
-            />
-            {isFetching && <Loader2 className="absolute right-2.5 top-2.5 h-4 w-4 animate-spin text-muted-foreground" />}
-          </div>
+      <CardHeader className="pb-3">
+        <CardTitle className="text-base flex items-center gap-2"><User className="w-4 h-4 text-primary" /> Customer Details</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="grid grid-cols-2 gap-2">
+          <Button type="button" size="sm" variant={mode === "mobile" ? "default" : "outline"} onClick={() => setMode("mobile")} data-testid="button-search-mode-mobile">By Mobile</Button>
+          <Button type="button" size="sm" variant={mode === "name" ? "default" : "outline"} onClick={() => setMode("name")} data-testid="button-search-mode-name">By Name</Button>
         </div>
 
-        {found && value.entityId !== found.id && (
-          <div className="rounded-md border bg-muted/40 p-3 text-sm flex items-center gap-3">
-            <CheckCircle className="w-4 h-4 text-green-600 shrink-0" />
-            <div className="min-w-0 flex-1">
-              <div className="font-medium truncate">{found.name}</div>
-              <div className="text-xs text-muted-foreground">Already a customer</div>
+        {mode === "mobile" ? (
+          <div className="space-y-1.5">
+            <Label htmlFor="no-mobile">Mobile number</Label>
+            <div className="relative">
+              <Input
+                id="no-mobile"
+                inputMode="numeric"
+                autoFocus
+                placeholder="10-digit mobile"
+                value={mobile}
+                maxLength={10}
+                onChange={(e) => {
+                  const v = e.target.value.replace(/\D/g, "");
+                  setMobile(v);
+                  if (value && value.mobile !== v) onPick(null);
+                }}
+                className="font-mono text-base h-11 pr-9"
+                data-testid="input-customer-mobile"
+              />
+              {looking && <Loader2 className="absolute right-3 top-3.5 h-4 w-4 animate-spin text-muted-foreground" />}
             </div>
-            <Button
-              size="sm"
-              onClick={() => set({ entityId: found.id, name: found.name ?? "", mobile: found.mobile ?? mobile })}
-              data-testid="button-use-customer"
-            >
-              Use
-            </Button>
           </div>
-        )}
-        {value.entityId && (
-          <div className="rounded-md bg-emerald-50 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300 px-3 py-2 text-sm flex items-center gap-2">
-            <CheckCircle className="w-4 h-4" /> {value.name} selected
+        ) : (
+          <div className="space-y-2">
+            <div className="relative">
+              <Search className="absolute left-3 top-3.5 h-4 w-4 text-muted-foreground" />
+              <Input
+                autoFocus
+                placeholder="Type the customer's name"
+                value={nameQuery}
+                onChange={(e) => setNameQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "ArrowDown") { e.preventDefault(); setActiveIdx((i) => Math.min(i + 1, matches.length - 1)); }
+                  else if (e.key === "ArrowUp") { e.preventDefault(); setActiveIdx((i) => Math.max(i - 1, 0)); }
+                  else if (e.key === "Enter" && matches[activeIdx]) { e.preventDefault(); onPick(toCustomer(matches[activeIdx])); onNext(); }
+                }}
+                className="pl-9 h-11"
+                data-testid="input-customer-name-search"
+              />
+            </div>
+            {debounced && (
+              <div className="rounded-md border max-h-72 overflow-y-auto divide-y">
+                {searching && !matches.length ? (
+                  <div className="p-3 text-sm text-muted-foreground flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Searching…</div>
+                ) : !matches.length ? (
+                  <div className="p-3 text-sm text-muted-foreground">No customer found. Use "By Mobile" to add a new one.</div>
+                ) : matches.map((e: any, i: number) => (
+                  <button
+                    key={e.id}
+                    type="button"
+                    onClick={() => { onPick(toCustomer(e)); onNext(); }}
+                    onMouseEnter={() => setActiveIdx(i)}
+                    className={`w-full text-left px-3 py-2.5 text-sm ${i === activeIdx ? "bg-primary text-primary-foreground" : "hover:bg-accent"}`}
+                    data-testid={`customer-option-${e.id}`}
+                  >
+                    <div className="font-medium">{e.name}</div>
+                    <div className={`text-xs ${i === activeIdx ? "text-primary-foreground/80" : "text-muted-foreground"}`}>
+                      {[e.mobile, e.area, e.city, e.district].filter(Boolean).join(" · ")}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
-        {!value.entityId && (
-          <>
+        {value && (
+          <div className="rounded-md border border-emerald-300 bg-emerald-50 dark:bg-emerald-950/30 p-3 flex items-center gap-3" data-testid="selected-customer">
+            <CheckCircle className="w-5 h-5 text-emerald-600 shrink-0" />
+            <div className="min-w-0 flex-1">
+              <div className="font-semibold text-base">{value.name}</div>
+              <div className="text-xs text-muted-foreground">{[value.mobile, value.place].filter(Boolean).join(" · ")}</div>
+            </div>
+          </div>
+        )}
+
+        {notFound && !value && (
+          <div className="space-y-3 rounded-md border border-dashed p-3">
+            <div className="text-sm font-medium">New customer — {mobile}</div>
             <div className="space-y-1.5">
               <Label htmlFor="no-name">Customer name</Label>
-              <Input id="no-name" placeholder="Customer name" value={value.name} onChange={(e) => set({ name: e.target.value })} data-testid="input-customer-name" />
+              <Input id="no-name" autoFocus placeholder="Customer name" value={name} onChange={(e) => setName(e.target.value)} className="h-11" data-testid="input-customer-name" />
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1.5">
-                <Label htmlFor="no-district">District</Label>
-                <Input id="no-district" placeholder="Optional" value={value.district} onChange={(e) => set({ district: e.target.value })} data-testid="input-customer-district" />
+                <Label htmlFor="no-area">Area / City</Label>
+                <Input id="no-area" placeholder="Optional" value={area} onChange={(e) => setArea(e.target.value)} data-testid="input-customer-area" />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="no-area">Area</Label>
-                <Input id="no-area" placeholder="Optional" value={value.area} onChange={(e) => set({ area: e.target.value })} data-testid="input-customer-area" />
+                <Label htmlFor="no-district">District</Label>
+                <Input id="no-district" placeholder="Optional" value={district} onChange={(e) => setDistrict(e.target.value)} data-testid="input-customer-district" />
               </div>
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="no-pin">Pin code</Label>
-              <Input id="no-pin" inputMode="numeric" placeholder="Optional" maxLength={6} value={value.pinCode} onChange={(e) => set({ pinCode: e.target.value.replace(/\D/g, "") })} data-testid="input-customer-pincode" />
+              <Input id="no-pin" inputMode="numeric" placeholder="Optional" maxLength={6} value={pinCode} onChange={(e) => setPinCode(e.target.value.replace(/\D/g, ""))} data-testid="input-customer-pincode" />
             </div>
-          </>
+            <Button className="w-full" onClick={saveNew} disabled={createEntity.isPending} data-testid="button-save-customer">
+              {createEntity.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+              Save customer &amp; add items <ArrowRight className="w-4 h-4 ml-1.5" />
+            </Button>
+          </div>
         )}
 
-        <Button className="w-full" disabled={!canNext} onClick={onNext} data-testid="button-next-items">
-          Next: Add items <ArrowRight className="w-4 h-4 ml-1.5" />
-        </Button>
+        {value && (
+          <Button className="w-full h-11" onClick={onNext} data-testid="button-next-items">
+            Next: Add items <ArrowRight className="w-4 h-4 ml-1.5" />
+          </Button>
+        )}
       </CardContent>
     </Card>
   );
 }
 
-function ItemsStep({ customer, onEditCustomer, onDone }: { customer: Customer; onEditCustomer: () => void; onDone: () => void }) {
+// ── Step 2: items ──────────────────────────────────────────────────────────
+
+interface Line { productId: number; name: string; unit: string; qty: number }
+
+function ItemsStep({ customer, onDone }: { customer: Customer; onDone: () => void }) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const [search, setSearch] = useState("");
-  const [cart, setCart] = useState<Record<number, { qty: number; name: string; price: number }>>({});
-  const { data: products, isLoading } = useListProducts({ search: search || undefined, forSale: true });
-  const createEntity = useCreateEntity();
+  const { data: products = [] } = useListProducts({ forSale: true });
   const createOrder = useCreateCustomerOrder();
-  const busy = createEntity.isPending || createOrder.isPending;
 
-  const change = (p: { id: number; name: string; wholesalePrice: number }, delta: number) =>
-    setCart((prev) => {
-      const qty = (prev[p.id]?.qty ?? 0) + delta;
-      const next = { ...prev };
-      if (qty <= 0) delete next[p.id];
-      else next[p.id] = { qty, name: p.name, price: Number(p.wholesalePrice) };
-      return next;
-    });
+  const [lines, setLines] = useState<Line[]>([]);
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const [activeIdx, setActiveIdx] = useState(0);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const qtyRefs = useRef<Record<number, HTMLInputElement | null>>({});
+  const focusQtyOf = useRef<number | null>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
 
-  const lines = Object.entries(cart);
-  const total = lines.reduce((s, [, l]) => s + l.qty * l.price, 0);
+  const found = matchProducts(products as any[], query).slice(0, 15);
+  useEffect(() => setActiveIdx(0), [query]);
+  useEffect(() => {
+    const close = (e: MouseEvent) => { if (boxRef.current && !boxRef.current.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, []);
+  // After adding a product, jump to its quantity box.
+  useEffect(() => {
+    const id = focusQtyOf.current;
+    if (id == null) return;
+    focusQtyOf.current = null;
+    const el = qtyRefs.current[id];
+    if (el) { el.focus(); el.select(); }
+  }, [lines]);
 
-  const submit = async () => {
-    const items = lines.map(([id, l]) => ({ productId: Number(id), qty: l.qty }));
-    if (!items.length) return;
-    let entityId = customer.entityId;
-    if (!entityId && customer.mobile.length === 10) {
-      try {
-        const e = await createEntity.mutateAsync({
-          data: {
-            type: "customer",
-            name: customer.name || undefined,
-            mobile: customer.mobile,
-            district: customer.district || undefined,
-            area: customer.area || undefined,
-            pinCode: customer.pinCode || undefined,
-          },
-        });
-        entityId = e.id;
-      } catch (err: any) {
-        toast({ title: "Could not save the customer", description: err?.message ?? "Please try again", variant: "destructive" });
-        return;
-      }
+  const add = (p: any) => {
+    setQuery("");
+    setOpen(false);
+    // Already on the list: just go to its quantity.
+    const el = qtyRefs.current[p.id];
+    if (lines.some((l) => l.productId === p.id) && el) { el.focus(); el.select(); return; }
+    focusQtyOf.current = p.id;
+    setLines((prev) => [...prev, { productId: p.id, name: p.name, unit: p.unit ?? "", qty: 1 }]);
+  };
+  const setQty = (id: number, qty: number) => setLines((prev) => prev.map((l) => (l.productId === id ? { ...l, qty } : l)));
+  const remove = (id: number) => setLines((prev) => prev.filter((l) => l.productId !== id));
+
+  const valid = lines.filter((l) => l.qty > 0);
+  const totalQty = valid.reduce((s, l) => s + l.qty, 0);
+
+  const submit = () => {
+    if (!valid.length) {
+      toast({ title: "Add at least one item", variant: "destructive" });
+      return;
     }
     createOrder.mutate(
       {
         data: {
-          entityId: entityId ?? undefined,
-          items,
+          entityId: customer.id,
+          items: valid.map((l) => ({ productId: l.productId, qty: l.qty })),
           customerName: customer.name || undefined,
           customerMobile: customer.mobile || undefined,
           isDraft: false,
@@ -197,82 +359,123 @@ function ItemsStep({ customer, onEditCustomer, onDone }: { customer: Customer; o
   };
 
   return (
-    <div className="space-y-3 pb-24">
+    <div className="space-y-4 pb-24 md:pb-0">
       <Card>
-        <CardContent className="p-3 flex items-center gap-3">
-          <UserRound className="w-5 h-5 text-primary shrink-0" />
-          <div className="min-w-0 flex-1">
-            <div className="font-medium truncate" data-testid="text-order-customer">{customer.name || "Customer"}</div>
-            {customer.mobile && <div className="text-xs text-muted-foreground font-mono">{customer.mobile}</div>}
-          </div>
-          <Button variant="ghost" size="sm" onClick={onEditCustomer} data-testid="button-edit-customer">
-            <Pencil className="w-3.5 h-3.5 mr-1" /> Change
-          </Button>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardContent className="p-4 space-y-3">
-          <StepHead n={2} title="Items" />
+        <CardHeader className="pb-2 flex-row items-center justify-between">
+          <CardTitle className="text-base">Order Items</CardTitle>
+          <span className="text-xs text-muted-foreground">{lines.length} item{lines.length !== 1 ? "s" : ""}</span>
+        </CardHeader>
+        <div className="px-4 sm:px-6 pb-3 relative" ref={boxRef}>
           <div className="relative">
-            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-            <Input placeholder="Search products…" className="pl-8" value={search} onChange={(e) => setSearch(e.target.value)} data-testid="input-search-products" />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
+            <Input
+              ref={searchInput}
+              autoFocus
+              value={query}
+              onChange={(e) => { setQuery(e.target.value); setOpen(true); }}
+              onFocus={() => setOpen(true)}
+              onKeyDown={(e) => {
+                if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); setActiveIdx((i) => Math.min(i + 1, found.length - 1)); }
+                else if (e.key === "ArrowUp") { e.preventDefault(); setActiveIdx((i) => Math.max(i - 1, 0)); }
+                else if (e.key === "Enter" && found[activeIdx] && (open || query)) { e.preventDefault(); add(found[activeIdx]); }
+                else if (e.key === "Escape") setOpen(false);
+              }}
+              placeholder="Search or scan item / part no…"
+              className="pl-9 h-10"
+              data-testid="input-product-search"
+            />
           </div>
-          {isLoading ? (
-            <div className="flex items-center justify-center py-10 text-muted-foreground"><Loader2 className="w-5 h-5 animate-spin mr-2" /> Loading…</div>
-          ) : !products?.length ? (
-            <div className="text-center text-muted-foreground py-10">No products found.</div>
-          ) : (
-            <div className="divide-y rounded-md border">
-              {products.map((p) => {
-                const qty = cart[p.id]?.qty ?? 0;
+          {open && (
+            <div className="absolute z-50 left-4 right-4 sm:left-6 sm:right-6 top-full mt-1 max-h-72 overflow-y-auto rounded-md border bg-popover shadow-lg">
+              {!found.length ? (
+                <div className="p-3 text-sm text-muted-foreground">No products found.</div>
+              ) : found.map((p: any, idx: number) => {
+                const active = idx === activeIdx;
+                const added = lines.some((l) => l.productId === p.id);
                 return (
-                  <div key={p.id} className={`flex items-center gap-3 px-3 py-2 ${qty ? "bg-primary/5" : ""}`} data-testid={`row-product-${p.id}`}>
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => add(p)}
+                    onMouseEnter={() => setActiveIdx(idx)}
+                    className={`w-full text-left px-3 py-2.5 flex items-center justify-between gap-2 text-sm border-b last:border-0 ${active ? "bg-primary text-primary-foreground" : "hover:bg-accent"}`}
+                    data-testid={`product-option-${p.id}`}
+                  >
                     <div className="min-w-0 flex-1">
-                      <div className="text-sm font-medium leading-tight line-clamp-2">{p.name}</div>
-                      <div className="text-xs text-muted-foreground">₹{Number(p.wholesalePrice).toLocaleString("en-IN")}</div>
-                    </div>
-                    {qty ? (
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <Button size="icon" variant="outline" className="h-8 w-8" onClick={() => change(p, -1)} data-testid={`button-remove-${p.id}`}><Minus className="h-3 w-3" /></Button>
-                        <span className="w-7 text-center text-sm font-bold">{qty}</span>
-                        <Button size="icon" className="h-8 w-8" onClick={() => change(p, 1)} data-testid={`button-add-${p.id}`}><Plus className="h-3 w-3" /></Button>
+                      <div className="font-medium leading-snug">{p.name}</div>
+                      <div className={`text-xs ${active ? "text-primary-foreground/80" : "text-muted-foreground"}`}>
+                        {[p.itemCode, p.partNo ? `Part ${p.partNo}` : null, p.unit].filter(Boolean).join(" · ")}
                       </div>
+                    </div>
+                    {added ? (
+                      <span className={`text-[10px] uppercase px-1.5 py-0.5 rounded font-medium ${active ? "bg-primary-foreground/20" : "bg-primary/10 text-primary"}`}>Added</span>
                     ) : (
-                      <Button size="sm" variant="outline" className="shrink-0" onClick={() => change(p, 1)} data-testid={`button-addcart-${p.id}`}>
-                        <Plus className="w-3 h-3 mr-1" /> Add
-                      </Button>
+                      <Plus className="w-4 h-4 shrink-0 opacity-70" />
                     )}
-                  </div>
+                  </button>
                 );
               })}
             </div>
           )}
+        </div>
+        <CardContent className="p-0">
+          {!lines.length ? (
+            <div className="text-center py-10 text-sm text-muted-foreground">No items — search above to add products</div>
+          ) : (
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-y bg-muted/40 text-left text-xs">
+                  <th className="py-2 px-3 w-8">#</th>
+                  <th className="py-2 px-3">Item</th>
+                  <th className="py-2 px-3 w-32 text-right">Qty</th>
+                  <th className="py-2 px-2 w-10" />
+                </tr>
+              </thead>
+              <tbody>
+                {lines.map((l, i) => (
+                  <tr key={l.productId} className="border-b" data-testid={`order-line-${l.productId}`}>
+                    <td className="py-2 px-3 text-muted-foreground">{i + 1}</td>
+                    <td className="py-2 px-3">
+                      <div className="font-medium leading-tight">{l.name}</div>
+                      {l.unit && <div className="text-xs text-muted-foreground">{l.unit}</div>}
+                    </td>
+                    <td className="py-2 px-3">
+                      <NumberInput
+                        ref={(el) => { qtyRefs.current[l.productId] = el; }}
+                        min={0}
+                        step="any"
+                        value={l.qty}
+                        onChange={(v) => setQty(l.productId, v)}
+                        onFocus={(e) => e.currentTarget.select()}
+                        onKeyDown={(e) => {
+                          // Enter: done with this line → back to the search for the next item.
+                          if (e.key === "Enter") { e.preventDefault(); searchInput.current?.focus(); }
+                        }}
+                        className="h-10 text-right text-base font-semibold"
+                        data-testid={`input-qty-${l.productId}`}
+                      />
+                    </td>
+                    <td className="py-2 px-2 text-right">
+                      <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground" onClick={() => remove(l.productId)} data-testid={`button-remove-${l.productId}`}>
+                        <X className="w-4 h-4" />
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
         </CardContent>
       </Card>
 
-      {lines.length > 0 && (
-        <Card>
-          <CardContent className="p-4 space-y-1.5 text-sm">
-            <div className="font-semibold mb-1">Order items</div>
-            {lines.map(([id, l]) => (
-              <div key={id} className="flex justify-between gap-2" data-testid={`cart-item-${id}`}>
-                <span className="min-w-0 truncate">{l.name} × {l.qty}</span>
-                <span className="shrink-0">₹{(l.qty * l.price).toLocaleString("en-IN")}</span>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-      )}
-
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 backdrop-blur px-4 py-3 md:left-auto md:right-0 md:w-auto md:rounded-tl-lg md:border-l">
-        <div className="flex items-center gap-3">
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 backdrop-blur px-4 py-3 md:static md:border-0 md:bg-transparent md:p-0">
+        <div className="flex items-center gap-3 md:justify-end">
           <div className="min-w-0 flex-1 md:flex-none text-sm">
-            <div className="text-xs text-muted-foreground">{lines.length} {lines.length === 1 ? "item" : "items"}</div>
-            <div className="font-bold" data-testid="text-order-total">₹{total.toLocaleString("en-IN")}</div>
+            <div className="text-xs text-muted-foreground">{valid.length} {valid.length === 1 ? "item" : "items"}</div>
+            <div className="font-bold" data-testid="text-order-qty">Total qty {totalQty.toLocaleString("en-IN")}</div>
           </div>
-          <Button disabled={!lines.length || busy} onClick={submit} data-testid="button-submit-order">
-            {busy ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Send className="w-4 h-4 mr-2" />}
+          <Button size="lg" disabled={!valid.length || createOrder.isPending} onClick={submit} data-testid="button-submit-order">
+            {createOrder.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Send className="w-4 h-4 mr-2" />}
             Save Order
           </Button>
         </div>
