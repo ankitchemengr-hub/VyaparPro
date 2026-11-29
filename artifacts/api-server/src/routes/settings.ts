@@ -71,7 +71,27 @@ const DEFAULT_PRINT_SETTINGS = {
 // print with the main, GST, settings).
 const ImageField = UpdatePrintSettingsBody.shape.qrImage;
 const NonGstPrintBody = UpdatePrintSettingsBody.extend({ billLogo: ImageField, enabled: UpdatePrintSettingsBody.shape.showLogo });
-const PrintSettingsBody = UpdatePrintSettingsBody.extend({ billLogo: ImageField, nonGst: NonGstPrintBody.nullish() });
+// `brandLogos`: up to 6 logos of the brands the shop deals in, printed in a
+// strip at the foot of every bill (same for GST and Non-GST bills), under the
+// `brandLogosTitle` heading.
+const MAX_BRAND_LOGOS = 6;
+const MAX_BRAND_LOGO_CHARS = 400_000;
+const PrintSettingsBody = UpdatePrintSettingsBody.extend({
+  billLogo: ImageField,
+  nonGst: NonGstPrintBody.nullish(),
+  brandLogos: ImageField.array().nullish(),
+  brandLogosTitle: ImageField,
+});
+function brandLogosError(logos: (string | null | undefined)[] | null | undefined, title: string | null | undefined): string | null {
+  if (title != null && title.length > 80) return "Brand logos heading must be under 80 characters";
+  if (logos == null) return null;
+  if (logos.length > MAX_BRAND_LOGOS) return `At most ${MAX_BRAND_LOGOS} brand logos`;
+  for (const l of logos) {
+    if (typeof l !== "string" || !/^data:image\/(png|jpeg|jpg|webp|gif|svg\+xml);base64,/.test(l)) return "Each brand logo must be an image";
+    if (l.length > MAX_BRAND_LOGO_CHARS) return "Each brand logo must be under ~300 KB";
+  }
+  return null;
+}
 const MAX_IMAGE_CHARS = 2_000_000;
 const imageTooBig = (o: { qrImage?: string | null; watermarkImage?: string | null; billLogo?: string | null } | null | undefined) =>
   !!o && [o.qrImage, o.watermarkImage, o.billLogo].some((v) => v != null && v.length > MAX_IMAGE_CHARS);
@@ -227,6 +247,11 @@ router.put("/print-settings", requireAdmin, async (req, res): Promise<void> => {
     res.status(400).json({ error: "Invalid input", details: parsed.error.issues });
     return;
   }
+  const brandErr = brandLogosError(parsed.data.brandLogos, parsed.data.brandLogosTitle);
+  if (brandErr) {
+    res.status(400).json({ error: brandErr });
+    return;
+  }
   if (imageTooBig(parsed.data) || imageTooBig(parsed.data.nonGst)) {
     res.status(400).json({ error: "Each image (logo, QR, watermark) must be under ~1.5MB" });
     return;
@@ -254,7 +279,10 @@ router.put("/print-settings", requireAdmin, async (req, res): Promise<void> => {
       "Invoice print settings updated",
       session?.userId ?? 1,
       session?.name ?? "Unknown",
-      JSON.stringify(parsed.data),
+      // Brand logo images are logged as a count, not the images themselves.
+      JSON.stringify(
+        parsed.data.brandLogos != null ? { ...parsed.data, brandLogos: `${parsed.data.brandLogos.length} logo(s)` } : parsed.data,
+      ),
     ],
   );
 

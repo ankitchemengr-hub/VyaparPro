@@ -5,7 +5,7 @@
 import { QRCodeSVG } from "qrcode.react";
 import { inr, num, lineLiters, rupeesInWords, buildUpiUri } from "./helpers";
 import type { Computed, ProductMaps, PrintSettings, TemplateTheme } from "./types";
-import { printedMrp } from "./types";
+import { printedMrp, BRAND_LOGOS_DEFAULT_TITLE } from "./types";
 
 // "Scan & Pay" QR, shared by every template. Encodes a UPI deep link built
 // from the configured UPI ID + the invoice's live grand total, so it always
@@ -269,6 +269,44 @@ export function DocumentFooter({ invoice, settings, theme }: DocumentFooterProps
             </div>
           )}
         </div>
+      </div>
+      <BrandLogosStrip settings={settings} rule={theme.rule} />
+    </div>
+  );
+}
+
+// Settings → Brand Logos: the brands the shop deals in, in one row across the
+// foot of the bill under a small heading. Nothing when none are saved.
+export function BrandLogosStrip({
+  settings,
+  rule = "border-gray-300",
+  compact = false,
+}: {
+  settings: PrintSettings;
+  rule?: string;
+  compact?: boolean;
+}) {
+  const logos = (settings.brandLogos ?? []).filter((l) => typeof l === "string" && l.length > 0).slice(0, 6);
+  if (logos.length === 0) return null;
+  const title = (settings.brandLogosTitle ?? BRAND_LOGOS_DEFAULT_TITLE).trim();
+  return (
+    <div
+      className={`border-t ${rule} ${compact ? "px-3 py-1" : "pt-2"}`}
+      style={{ breakInside: "avoid", pageBreakInside: "avoid" }}
+      data-testid="invoice-brand-logos"
+    >
+      {title && (
+        <div className="mb-1 text-center text-[9px] font-semibold uppercase tracking-wider text-gray-500">{title}</div>
+      )}
+      <div className={`flex flex-wrap items-center justify-center ${compact ? "gap-x-4 gap-y-1" : "gap-x-6 gap-y-2"}`}>
+        {logos.map((src, i) => (
+          <img
+            key={i}
+            src={src}
+            alt=""
+            className={`${compact ? "h-6 max-w-[70px]" : "h-10 max-w-[100px]"} w-auto shrink-0 object-contain`}
+          />
+        ))}
       </div>
     </div>
   );

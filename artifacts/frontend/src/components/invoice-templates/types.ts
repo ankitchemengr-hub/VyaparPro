@@ -13,7 +13,13 @@ export type PrintSettings = ApiPrintSettings & {
   logo?: string | null;
   billLogo?: string | null;
   nonGst?: NonGstPrintSettings | null;
+  // Settings → Brand Logos: up to 6 logos printed in a strip at the foot of
+  // every bill, under this heading.
+  brandLogos?: string[] | null;
+  brandLogosTitle?: string | null;
 };
+
+export const BRAND_LOGOS_DEFAULT_TITLE = "Authorised Dealer For";
 
 // The settings one bill prints with: a Non-GST bill uses the Non-GST settings
 // when they are turned on, and the logo is the one uploaded for that kind of
@@ -21,7 +27,13 @@ export type PrintSettings = ApiPrintSettings & {
 export function printSettingsFor(settings: PrintSettings, invoiceType: string | null | undefined): PrintSettings {
   const own = invoiceType !== "gst" && settings.nonGst?.enabled ? settings.nonGst : null;
   const merged: PrintSettings = own ? { ...settings, ...own, nonGst: settings.nonGst } : settings;
-  return { ...merged, logo: merged.billLogo || settings.logo || null };
+  // Brand logos are one list for every kind of bill.
+  return {
+    ...merged,
+    logo: merged.billLogo || settings.logo || null,
+    brandLogos: settings.brandLogos ?? null,
+    brandLogosTitle: settings.brandLogosTitle ?? null,
+  };
 }
 
 export interface ProductMaps {

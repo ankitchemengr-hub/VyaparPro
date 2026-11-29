@@ -5,7 +5,7 @@
 
 import { format } from "date-fns";
 import { inr, num, lineLiters, rupeesInWords } from "./helpers";
-import { PaymentQr, CompanyLogo } from "./parts";
+import { PaymentQr, CompanyLogo, BrandLogosStrip } from "./parts";
 import type { TemplateProps } from "./types";
 import { printedMrp } from "./types";
 
@@ -340,6 +340,7 @@ export function A5CompactTemplate({ invoice, maps, settings, computed }: Templat
           </table>
         </div>
       </div>
+      <BrandLogosStrip settings={settings} rule="border-black" compact />
     </div>
   );
 }

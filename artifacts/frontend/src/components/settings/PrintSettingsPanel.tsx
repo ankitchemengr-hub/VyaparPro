@@ -43,7 +43,7 @@ import { GstinFetchButton } from "@/components/gstin-fetch";
 type PrintSettings = ApiPrintSettings & { billLogo?: string | null; nonGst?: NonGstPrintSettings | null };
 type Scope = "gst" | "nonGst";
 // Same for both kinds of bill — never copied into the Non-GST settings.
-const SHARED_KEYS = new Set<string>(["printerA4", "printerA5", "thermalWidth", "nonGst"]);
+const SHARED_KEYS = new Set<string>(["printerA4", "printerA5", "thermalWidth", "nonGst", "brandLogos", "brandLogosTitle"]);
 
 const MAX_QR_IMAGE_BYTES = 500 * 1024;
 const MAX_LOGO_IMAGE_BYTES = 500 * 1024;

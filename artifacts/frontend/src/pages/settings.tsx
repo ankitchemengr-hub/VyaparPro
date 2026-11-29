@@ -11,13 +11,14 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
-import { ShieldCheck, Save, Printer, Hash, RefreshCw, Loader2, Building2, PieChart, Database, Upload, ArrowLeft, ChevronRight, Barcode } from "lucide-react";
+import { ShieldCheck, Save, Printer, Hash, RefreshCw, Loader2, Building2, PieChart, Database, Upload, ArrowLeft, ChevronRight, Barcode, Award } from "lucide-react";
 import { PrintSettingsPanel } from "@/components/settings/PrintSettingsPanel";
 import { CompanyProfilePanel } from "@/components/settings/CompanyProfilePanel";
 import { DashboardChartsPanel } from "@/components/settings/DashboardChartsPanel";
 import { NonGstCleanupPanel } from "@/components/settings/NonGstCleanupPanel";
 import { DataImportPanel } from "@/components/settings/DataImportPanel";
 import { BarcodeGeneratorPanel } from "@/components/settings/BarcodeGeneratorPanel";
+import { BrandLogosPanel } from "@/components/settings/BrandLogosPanel";
 import { InfoTip } from "@/components/info-tip";
 import { PaymentSyncPanel } from "@/pages/payment-sync";
 import { usePlan } from "@/lib/plan";
@@ -250,6 +251,7 @@ const SETTING_SECTIONS = [
   { key: "permissions", icon: ShieldCheck, title: "Permissions", description: "What each role is allowed to do" },
   { key: "printing", icon: Printer, title: "Printing", description: "Bill layout, paper size and the shop details printed on bills" },
   { key: "company", icon: Building2, title: "Company", description: "Company logo on the login screen and bills" },
+  { key: "brand-logos", icon: Award, title: "Brand Logos", description: "Logos of the brands you deal in, printed at the bottom of every bill (up to 6)" },
   { key: "dashboard", icon: PieChart, title: "Dashboard", description: "Which charts show on the dashboard" },
   { key: "data-management", icon: Database, title: "Data Management", description: "Non-GST data cleanup" },
   { key: "barcode", icon: Barcode, title: "Barcode Generator", description: "Print barcode / QR stickers for products on A4 sticker sheets or thermal rolls" },
@@ -436,6 +438,10 @@ export default function Settings() {
 
         <TabsContent value="company" className="mt-4">
           <CompanyProfilePanel />
+        </TabsContent>
+
+        <TabsContent value="brand-logos" className="mt-4">
+          <BrandLogosPanel />
         </TabsContent>
 
         <TabsContent value="data-management" className="mt-4">
