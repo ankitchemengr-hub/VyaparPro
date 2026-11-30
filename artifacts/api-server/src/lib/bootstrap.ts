@@ -652,6 +652,31 @@ async function applySchemaPatches(client: pg.Client): Promise<void> {
     `ALTER TABLE account_transactions ADD COLUMN IF NOT EXISTS discount NUMERIC(14, 2) NOT NULL DEFAULT 0`,
     // Product → "Show MRP on invoice" (an MRP column in the printed bill).
     `ALTER TABLE products ADD COLUMN IF NOT EXISTS show_mrp_on_invoice BOOLEAN NOT NULL DEFAULT false`,
+    // ── Job Cards (Manufacturing → Job Cards; routes/job-cards.ts) ──
+    `CREATE TABLE IF NOT EXISTS job_card_plans (
+      id              SERIAL PRIMARY KEY,
+      company_id      INTEGER NOT NULL,
+      product_id      INTEGER NOT NULL REFERENCES products(id),
+      plan_date       DATE NOT NULL,
+      target_qty      NUMERIC(12, 3) NOT NULL,
+      worker_id       INTEGER,
+      worker_name     TEXT,
+      note            TEXT,
+      created_by_name TEXT,
+      created_at      TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+      updated_at      TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS job_card_plans_company_product_date_uq ON job_card_plans(company_id, product_id, plan_date)`,
+    `CREATE TABLE IF NOT EXISTS job_cards (
+      id          SERIAL PRIMARY KEY,
+      company_id  INTEGER NOT NULL,
+      product_id  INTEGER NOT NULL REFERENCES products(id),
+      job_no      TEXT NOT NULL,
+      opened_at   TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+      closed_at   TIMESTAMP WITH TIME ZONE
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS job_cards_company_product_open_uq ON job_cards(company_id, product_id) WHERE closed_at IS NULL`,
+    `CREATE INDEX IF NOT EXISTS job_cards_company_idx ON job_cards(company_id)`,
     // ── Barcode and Part No. on products (Inventory product form) ──
     `ALTER TABLE products ADD COLUMN IF NOT EXISTS barcode TEXT`,
     `ALTER TABLE products ADD COLUMN IF NOT EXISTS part_no TEXT`,

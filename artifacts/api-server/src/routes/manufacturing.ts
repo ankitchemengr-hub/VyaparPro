@@ -22,6 +22,7 @@ import {
   AdjustReadyMaterialBatchBody,
 } from "@workspace/api-zod";
 import { logger } from "../lib/logger";
+import { runAssembly } from "../lib/assemble-run";
 import { getCompanyId } from "../lib/tenant";
 import { applyRecalculation } from "../lib/recalculate-prices";
 import { buildProductImageUrl } from "../lib/product-image";
@@ -500,97 +501,15 @@ router.post("/manufacturing/assemble", async (req, res): Promise<void> => {
     res.status(400).json({ error: "Worker not found" });
     return;
   }
-  const [finishedProduct] = await db
-    .select({ name: productsTable.name, unit: productsTable.unit })
-    .from(productsTable)
-    .where(and(eq(productsTable.companyId, companyId), eq(productsTable.id, bom.finishedProductId)));
-  const bomItems = await db
-    .select({
-      item: bomItemsTable,
-      materialName: productsTable.name,
-    })
-    .from(bomItemsTable)
-    .leftJoin(productsTable, eq(bomItemsTable.materialProductId, productsTable.id))
-    .where(and(eq(bomItemsTable.companyId, companyId), eq(bomItemsTable.bomId, bomId)));
-
-  const outputUnits = Number(bom.outputQuantity) * Number(batches);
-
   const client = await pool.connect();
   let cardId: number | null = null;
   try {
     await client.query("BEGIN TRANSACTION ISOLATION LEVEL SERIALIZABLE");
-
-    // No raw-material sufficiency check — Assemble always proceeds, the same
-    // as Catalog already lets staff oversell an out-of-stock item. Raw
-    // material stock is allowed to go negative (a backorder on the
-    // production side); it shows up as a shortage for Store/Purchasing to
-    // resolve rather than blocking the assembly itself.
-
-    // Create the workload card already marked done — single row, no orphan state
     const session = (req as any).session;
-    const userId = session?.userId ?? 1;
-    const now = new Date();
-    const cardRes = await client.query(
-      `INSERT INTO workload_cards
-         (company_id, product_id, target_qty, status, order_type, started_at, completed_at, worker_id, worker_name, bom_id, batches)
-       VALUES ($1, $2, $3, 'done', 'production', $4, $4, $5, $6, $7, $8)
-       RETURNING id`,
-      [companyId, bom.finishedProductId, String(outputUnits), now, worker.id, worker.name, bom.id, String(batches)],
-    );
-    cardId = cardRes.rows[0].id;
-
-    for (const { item } of bomItems) {
-      const consumeQty = Number(item.quantity) * Number(batches);
-      await client.query(
-        `INSERT INTO stock_movements (company_id, product_id, type, quantity, reason, reference_id, reference_type, user_id)
-         VALUES ($1, $2, 'manufacturing_consume', $3, 'Manufacturing batch', $4, 'workload', $5)`,
-        [companyId, item.materialProductId, consumeQty, cardId, userId],
-      );
-      await client.query(
-        `UPDATE products SET current_stock = current_stock - $1 WHERE id = $2 AND company_id = $3`,
-        [consumeQty, item.materialProductId, companyId],
-      );
-    }
-
-    // Stage the finished output as a Ready Material batch instead of
-    // crediting stock directly — it only becomes real stock once dispatched
-    // via POST /manufacturing/ready-batches/:id/dispatch. Raw materials above
-    // are still consumed immediately since they're physically used up now.
-    //
-    // A product keeps exactly one 'ready' line: if one already exists (a
-    // normal not-yet-dispatched batch, or a negative deficit from a manual
-    // Material Transfer that skipped this step), this assemble adds into it
-    // instead of creating a separate row — that's also how a deficit nets
-    // itself back toward zero, per the Ready Material tab's own promise.
-    const existingReadyRes = await client.query(
-      `SELECT id, qty, batches FROM ready_material_batches
-       WHERE company_id = $1 AND product_id = $2 AND status = 'ready'
-       ORDER BY created_at ASC LIMIT 1 FOR UPDATE`,
-      [companyId, bom.finishedProductId],
-    );
-    const existingReady = existingReadyRes.rows[0];
-    if (existingReady) {
-      const mergedQty = Number(existingReady.qty) + outputUnits;
-      await client.query(
-        `UPDATE ready_material_batches
-         SET qty = $1, batches = $2, bom_id = $3, worker_id = $4, worker_name = $5,
-             workload_card_id = $6, adjustment_reason = CASE WHEN $8 >= 0 THEN NULL ELSE adjustment_reason END,
-             updated_at = NOW()
-         WHERE id = $7`,
-        [mergedQty, Number(existingReady.batches) + Number(batches), bom.id, worker.id, worker.name, cardId, existingReady.id, mergedQty],
-      );
-    } else {
-      await client.query(
-        `INSERT INTO ready_material_batches
-           (company_id, bom_id, product_id, product_name, unit, qty, batches, worker_id, worker_name, workload_card_id, created_by_user_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-        [
-          companyId, bom.id, bom.finishedProductId,
-          finishedProduct?.name ?? "", finishedProduct?.unit ?? "QTY",
-          outputUnits, batches, worker.id, worker.name, cardId, userId,
-        ],
-      );
-    }
+    ({ cardId } = await runAssembly(client, {
+      companyId, bom, batches: Number(batches), worker: { id: worker.id, name: worker.name },
+      userId: session?.userId ?? 1,
+    }));
 
     await client.query("COMMIT");
   } catch (err) {

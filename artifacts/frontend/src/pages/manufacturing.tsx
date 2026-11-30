@@ -80,13 +80,16 @@ import {
   ArrowLeft,
   ChevronRight,
   BarChart3,
+  ClipboardList,
 } from "lucide-react";
 import { BomDialog } from "@/components/bom-dialog";
 import { InfoTip } from "@/components/info-tip";
+import { JobCards } from "@/components/job-cards";
 
 // Five cards first; a card opens its screen (?s=workload, ?s=assemble, …) and
 // Back returns to the cards (phone back works too).
 const SECTIONS = [
+  { key: "jobcards", icon: ClipboardList, title: "Job Cards", description: "Each product's job card — the day's plan, material it needs, qty ready" },
   { key: "workload", icon: ListChecks, title: "Workload", description: "Low-stock items to produce — Pending, Processing, Done" },
   { key: "assemble", icon: Wrench, title: "Assemble Item", description: "Make a finished product from its BOM's raw materials" },
   { key: "ready", icon: PackageCheck, title: "Ready Material", description: "Assembled batches waiting — dispatch them to stock or adjust the qty" },
@@ -172,6 +175,7 @@ export default function Manufacturing() {
           {current.key === "ready" && <ReadyMaterialTab />}
           {current.key === "transfer" && <MaterialTransferTab />}
           {current.key === "report" && <ReportTab />}
+          {current.key === "jobcards" && <JobCards />}
         </>
       )}
     </div>

@@ -15,7 +15,7 @@ const ALL_SERIES_TYPES: SeriesType[] = [
   "invoice", "gst_invoice", "bill_of_supply", "proforma_invoice",
   "quotation", "sale_return", "delivery_challan", "payment_receipt",
   "sale_order", "purchase_order", "purchase_invoice", "purchase_return",
-  "order",
+  "order", "job_card",
 ];
 
 const DEFAULT_TEMPLATE_KEY = "default_invoice_template";

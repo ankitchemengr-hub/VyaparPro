@@ -12,7 +12,8 @@ export type SeriesType =
   | "invoice" | "order" | "quotation"
   | "gst_invoice" | "bill_of_supply" | "proforma_invoice"
   | "sale_return" | "delivery_challan" | "payment_receipt"
-  | "sale_order" | "purchase_order" | "purchase_invoice" | "purchase_return";
+  | "sale_order" | "purchase_order" | "purchase_invoice" | "purchase_return"
+  | "job_card";
 
 interface SeriesRow {
   seriesType: SeriesType;
@@ -140,6 +141,7 @@ export const SERIES_TYPE_DEFAULTS: Record<SeriesType, TypeDefault> = {
   purchase_order:   { formatString: "PO/MM/SEQ",        resetRule: "monthly",  prefix: "PO",  includeYear: false, includeMonth: true,  yearFormat: "calendar", separator: "/", padding: 0, startNumber: 1 },
   purchase_invoice: { formatString: "PINV/MM/SEQ",      resetRule: "monthly",  prefix: "PINV",includeYear: false, includeMonth: true,  yearFormat: "calendar", separator: "/", padding: 0, startNumber: 1 },
   purchase_return:  { formatString: "PR/MM/SEQ",        resetRule: "monthly",  prefix: "PR",  includeYear: false, includeMonth: true,  yearFormat: "calendar", separator: "/", padding: 0, startNumber: 1 },
+  job_card:         { formatString: "JC-SEQ",           resetRule: "never",    prefix: "JC",  includeYear: false, includeMonth: false, yearFormat: "calendar", separator: "-", padding: 3, startNumber: 1 },
 };
 
 async function ensureDefaultSeries(client: any, seriesType: SeriesType, companyId: number): Promise<void> {

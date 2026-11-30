@@ -1,4 +1,5 @@
-import { pgTable, text, serial, timestamp, integer, numeric, index } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, timestamp, integer, numeric, index, date, uniqueIndex } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { productsTable } from "./products";
@@ -79,6 +80,40 @@ export const readyMaterialBatchesTable = pgTable("ready_material_batches", {
 }, (t) => [
   index("ready_material_batches_company_idx").on(t.companyId),
   index("ready_material_batches_status_idx").on(t.status),
+]);
+
+// Job Cards (Manufacturing → Job Cards): the day's plan for a product — how
+// much to make that day. What was made comes from the Assemble runs of that
+// product on that day (routes/job-cards.ts), so there is nothing else to keep.
+export const jobCardPlansTable = pgTable("job_card_plans", {
+  id: serial("id").primaryKey(),
+  companyId: integer("company_id").notNull(),
+  productId: integer("product_id").notNull().references(() => productsTable.id),
+  planDate: date("plan_date").notNull(),
+  targetQty: numeric("target_qty", { precision: 12, scale: 3 }).notNull(),
+  workerId: integer("worker_id"),
+  workerName: text("worker_name"),
+  note: text("note"),
+  createdByName: text("created_by_name"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
+}, (t) => [
+  uniqueIndex("job_card_plans_company_product_date_uq").on(t.companyId, t.productId, t.planDate),
+]);
+
+// A numbered job card (Manufacturing → Job Cards). One open card per product
+// while it has something to make; it closes when the need is covered, and the
+// next need opens a new number (number series "job_card").
+export const jobCardsTable = pgTable("job_cards", {
+  id: serial("id").primaryKey(),
+  companyId: integer("company_id").notNull(),
+  productId: integer("product_id").notNull().references(() => productsTable.id),
+  jobNo: text("job_no").notNull(),
+  openedAt: timestamp("opened_at", { withTimezone: true }).notNull().defaultNow(),
+  closedAt: timestamp("closed_at", { withTimezone: true }),
+}, (t) => [
+  uniqueIndex("job_cards_company_product_open_uq").on(t.companyId, t.productId).where(sql`closed_at IS NULL`),
+  index("job_cards_company_idx").on(t.companyId),
 ]);
 
 export const insertBomSchema = createInsertSchema(bomsTable).omit({ id: true, createdAt: true, updatedAt: true });

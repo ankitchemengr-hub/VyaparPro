@@ -37,6 +37,7 @@ const TYPE_LABELS: Record<string, string> = {
   purchase_invoice: "Purchase Invoice",
   purchase_return: "Purchase Return",
   order: "Customer Order",
+  job_card: "Job Card (Manufacturing)",
 };
 
 const MONTH_ABBR = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
