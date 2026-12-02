@@ -11,10 +11,11 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
-import { ShieldCheck, Save, Printer, Hash, RefreshCw, Loader2, Building2, PieChart, Database, Upload, ArrowLeft, ChevronRight, Barcode, Award } from "lucide-react";
+import { ShieldCheck, Save, Printer, Hash, RefreshCw, Loader2, Building2, PieChart, Database, Upload, ArrowLeft, ChevronRight, Barcode, Award, ScanBarcode } from "lucide-react";
 import { PrintSettingsPanel } from "@/components/settings/PrintSettingsPanel";
 import { CompanyProfilePanel } from "@/components/settings/CompanyProfilePanel";
 import { DashboardChartsPanel } from "@/components/settings/DashboardChartsPanel";
+import { BillingScanPanel } from "@/components/settings/BillingScanPanel";
 import { NonGstCleanupPanel } from "@/components/settings/NonGstCleanupPanel";
 import { DataImportPanel } from "@/components/settings/DataImportPanel";
 import { BarcodeGeneratorPanel } from "@/components/settings/BarcodeGeneratorPanel";
@@ -255,6 +256,7 @@ const SETTING_SECTIONS = [
   { key: "brand-logos", icon: Award, title: "Brand Logos", description: "Logos of the brands you deal in, printed at the bottom of every bill (up to 6)" },
   { key: "dashboard", icon: PieChart, title: "Dashboard", description: "Which charts show on the dashboard" },
   { key: "data-management", icon: Database, title: "Data Management", description: "Non-GST data cleanup" },
+  { key: "billing-scan", icon: ScanBarcode, title: "Billing Scan", description: "Bill by scanning a barcode / QR or part no. — +1 per scan, or ask the qty" },
   { key: "barcode", icon: Barcode, title: "Barcode Generator", description: "Print barcode / QR stickers for products on A4 sticker sheets or thermal rolls" },
   { key: "data-import", icon: Upload, title: "Data Import", description: "Bring parties and items from Excel (Vyapar, Busy, Marg…)" },
   { key: "payment-sync", icon: RefreshCw, title: "Bill Payment Sync", description: "Mark bills paid to match party balances (Khatabook / Cash Book payments)" },
@@ -459,6 +461,9 @@ export default function Settings() {
 
         <TabsContent value="dashboard" className="mt-4">
           <DashboardChartsPanel />
+        </TabsContent>
+        <TabsContent value="billing-scan">
+          <BillingScanPanel />
         </TabsContent>
 
         <TabsContent value="payment-sync" className="mt-4">

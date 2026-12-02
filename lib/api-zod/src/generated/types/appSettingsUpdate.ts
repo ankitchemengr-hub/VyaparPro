@@ -6,8 +6,10 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { AppSettingsUpdateDashboardStockChartsItem } from './appSettingsUpdateDashboardStockChartsItem';
+import type { BillingScan } from './billingScan';
 
 export interface AppSettingsUpdate {
+  billingScan?: BillingScan;
   defaultInvoiceTemplate?: string;
   dashboardStockCharts?: AppSettingsUpdateDashboardStockChartsItem[];
 }

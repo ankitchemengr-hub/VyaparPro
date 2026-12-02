@@ -433,6 +433,31 @@ export interface RolePermissionsUpdate {
   permissions: RolePermissionsUpdatePermissionsItem[];
 }
 
+export type BillingScanMode = typeof BillingScanMode[keyof typeof BillingScanMode];
+
+
+export const BillingScanMode = {
+  off: 'off',
+  barcode: 'barcode',
+  part_no: 'part_no',
+} as const;
+
+export type BillingScanQty = typeof BillingScanQty[keyof typeof BillingScanQty];
+
+
+export const BillingScanQty = {
+  add_one: 'add_one',
+  ask: 'ask',
+} as const;
+
+/**
+ * Scan-to-bill (Settings → Billing Scan). mode "off" hides the scan box on Billing; "barcode" finds the product by its barcode (or item code — what the Barcode Generator prints), "part_no" by its part no. qty "add_one" adds 1 per scan (the same code again raises the qty); "ask" asks the qty after each scan.
+ */
+export interface BillingScan {
+  mode: BillingScanMode;
+  qty: BillingScanQty;
+}
+
 export type AppSettingsDashboardStockChartsItem = typeof AppSettingsDashboardStockChartsItem[keyof typeof AppSettingsDashboardStockChartsItem];
 
 
@@ -444,6 +469,7 @@ export const AppSettingsDashboardStockChartsItem = {
 } as const;
 
 export interface AppSettings {
+  billingScan: BillingScan;
   /** @nullable */
   defaultInvoiceTemplate: string | null;
   /** Which optional dashboard pie charts the admin has chosen to show, and in what order — "brand"/"category"/"product" are stock-value breakdowns, "finance" is the Total Purchase / Total Sale / Due overview. Empty array means none. */
@@ -461,6 +487,7 @@ export const AppSettingsUpdateDashboardStockChartsItem = {
 } as const;
 
 export interface AppSettingsUpdate {
+  billingScan?: BillingScan;
   defaultInvoiceTemplate?: string;
   dashboardStockCharts?: AppSettingsUpdateDashboardStockChartsItem[];
 }

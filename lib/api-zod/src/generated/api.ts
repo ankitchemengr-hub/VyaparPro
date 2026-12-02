@@ -147,6 +147,10 @@ export const UpdateRolePermissionsResponse = zod.array(UpdateRolePermissionsResp
  * @summary Get application settings (default invoice template, etc.)
  */
 export const GetAppSettingsResponse = zod.object({
+  "billingScan": zod.object({
+  "mode": zod.enum(['off', 'barcode', 'part_no']),
+  "qty": zod.enum(['add_one', 'ask'])
+}).describe('Scan-to-bill (Settings → Billing Scan). mode \"off\" hides the scan box on Billing; \"barcode\" finds the product by its barcode (or item code — what the Barcode Generator prints), \"part_no\" by its part no. qty \"add_one\" adds 1 per scan (the same code again raises the qty); \"ask\" asks the qty after each scan.\n'),
   "defaultInvoiceTemplate": zod.string().nullable(),
   "dashboardStockCharts": zod.array(zod.enum(['brand', 'category', 'product', 'finance'])).describe('Which optional dashboard pie charts the admin has chosen to show, and in what order — \"brand\"\/\"category\"\/\"product\" are stock-value breakdowns, \"finance\" is the Total Purchase \/ Total Sale \/ Due overview. Empty array means none.\n')
 })
@@ -156,11 +160,19 @@ export const GetAppSettingsResponse = zod.object({
  * @summary Update application settings (admin only)
  */
 export const UpdateAppSettingsBody = zod.object({
+  "billingScan": zod.object({
+  "mode": zod.enum(['off', 'barcode', 'part_no']),
+  "qty": zod.enum(['add_one', 'ask'])
+}).optional().describe('Scan-to-bill (Settings → Billing Scan). mode \"off\" hides the scan box on Billing; \"barcode\" finds the product by its barcode (or item code — what the Barcode Generator prints), \"part_no\" by its part no. qty \"add_one\" adds 1 per scan (the same code again raises the qty); \"ask\" asks the qty after each scan.\n'),
   "defaultInvoiceTemplate": zod.string().optional(),
   "dashboardStockCharts": zod.array(zod.enum(['brand', 'category', 'product', 'finance'])).optional()
 })
 
 export const UpdateAppSettingsResponse = zod.object({
+  "billingScan": zod.object({
+  "mode": zod.enum(['off', 'barcode', 'part_no']),
+  "qty": zod.enum(['add_one', 'ask'])
+}).describe('Scan-to-bill (Settings → Billing Scan). mode \"off\" hides the scan box on Billing; \"barcode\" finds the product by its barcode (or item code — what the Barcode Generator prints), \"part_no\" by its part no. qty \"add_one\" adds 1 per scan (the same code again raises the qty); \"ask\" asks the qty after each scan.\n'),
   "defaultInvoiceTemplate": zod.string().nullable(),
   "dashboardStockCharts": zod.array(zod.enum(['brand', 'category', 'product', 'finance'])).describe('Which optional dashboard pie charts the admin has chosen to show, and in what order — \"brand\"\/\"category\"\/\"product\" are stock-value breakdowns, \"finance\" is the Total Purchase \/ Total Sale \/ Due overview. Empty array means none.\n')
 })

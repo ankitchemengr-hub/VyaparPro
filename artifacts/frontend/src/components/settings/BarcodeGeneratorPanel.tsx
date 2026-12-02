@@ -15,6 +15,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Barcode, QrCode, Printer, Trash2, ChevronDown, AlertTriangle } from "lucide-react";
 import { canEncodeCode128, code128Modules } from "@/lib/code128";
+import { matchProducts } from "@/lib/product-match";
 
 type SheetSize = {
   id: string;
@@ -324,7 +325,7 @@ export function BarcodeGeneratorPanel() {
   const matches = React.useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q || !products) return [];
-    return products.filter((p) => p.name.toLowerCase().includes(q) || p.itemCode.toLowerCase().includes(q)).slice(0, 8);
+    return matchProducts(products, q).slice(0, 8);
   }, [search, products]);
 
   const addProduct = (p: NonNullable<typeof products>[number]) => {
@@ -333,7 +334,8 @@ export function BarcodeGeneratorPanel() {
       if (existing) return rs.map((r) => (r === existing ? { ...r, qty: r.qty + 1 } : r));
       return [...rs, {
         key: nextKey.current++, productId: p.id, name: p.printName || p.name, mrp: Number(p.mrp) || 0,
-        price: Number(p.retailPrice) || 0, stock: Number(p.currentStock) || 0, code: p.itemCode, qty: 1, serial: false,
+        // The product's own barcode when it has one, else its item code.
+        price: Number(p.retailPrice) || 0, stock: Number(p.currentStock) || 0, code: p.barcode || p.itemCode, qty: 1, serial: false,
       }];
     });
     setSearch("");
@@ -424,13 +426,15 @@ export function BarcodeGeneratorPanel() {
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="relative">
-            <Input placeholder="Search product name or item code…" value={search} onChange={(e) => setSearch(e.target.value)} data-testid="input-barcode-product-search" />
+            <Input placeholder="Search name, item code, barcode or part no.…" value={search} onChange={(e) => setSearch(e.target.value)} data-testid="input-barcode-product-search" />
             {matches.length > 0 && (
               <div className="absolute z-20 mt-1 w-full rounded-md border bg-popover shadow-md divide-y max-h-72 overflow-y-auto">
                 {matches.map((p) => (
                   <button key={p.id} type="button" onClick={() => addProduct(p)} className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-muted">
                     <span className="min-w-0 break-words">{p.name}</span>
-                    <span className="shrink-0 font-mono text-xs text-muted-foreground">{p.itemCode}</span>
+                    <span className="shrink-0 font-mono text-xs text-muted-foreground text-right">
+                      {p.barcode || p.itemCode}{p.partNo ? <span className="block">Part {p.partNo}</span> : null}
+                    </span>
                   </button>
                 ))}
               </div>

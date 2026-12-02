@@ -20,6 +20,20 @@ const ALL_SERIES_TYPES: SeriesType[] = [
 
 const DEFAULT_TEMPLATE_KEY = "default_invoice_template";
 const DASHBOARD_STOCK_CHARTS_KEY = "dashboard_stock_charts";
+const BILLING_SCAN_KEY = "billing_scan";
+
+type BillingScan = { mode: "off" | "barcode" | "part_no"; qty: "add_one" | "ask" };
+function parseBillingScan(raw: string | undefined): BillingScan {
+  try {
+    const v = raw ? JSON.parse(raw) : null;
+    return {
+      mode: v?.mode === "barcode" || v?.mode === "part_no" ? v.mode : "off",
+      qty: v?.qty === "ask" ? "ask" : "add_one",
+    };
+  } catch {
+    return { mode: "off", qty: "add_one" };
+  }
+}
 
 const DEFAULT_PRINT_SETTINGS = {
   defaultTemplate: "minimal-a5",
@@ -158,15 +172,16 @@ function parseDashboardStockCharts(raw: string | undefined): string[] {
   }
 }
 
-async function loadAppSettings(companyId: number): Promise<{ defaultInvoiceTemplate: string | null; dashboardStockCharts: string[] }> {
+async function loadAppSettings(companyId: number): Promise<{ defaultInvoiceTemplate: string | null; dashboardStockCharts: string[]; billingScan: BillingScan }> {
   const r = await pool.query(
     `SELECT key, value FROM app_settings WHERE company_id = $1 AND key = ANY($2)`,
-    [companyId, [DEFAULT_TEMPLATE_KEY, DASHBOARD_STOCK_CHARTS_KEY]],
+    [companyId, [DEFAULT_TEMPLATE_KEY, DASHBOARD_STOCK_CHARTS_KEY, BILLING_SCAN_KEY]],
   );
   const byKey = new Map(r.rows.map((row: any) => [row.key, row.value]));
   return {
     defaultInvoiceTemplate: byKey.get(DEFAULT_TEMPLATE_KEY) ?? null,
     dashboardStockCharts: parseDashboardStockCharts(byKey.get(DASHBOARD_STOCK_CHARTS_KEY)),
+    billingScan: parseBillingScan(byKey.get(BILLING_SCAN_KEY)),
   };
 }
 
@@ -223,6 +238,25 @@ router.put("/settings", requireAdmin, async (req, res): Promise<void> => {
         session?.userId ?? 1,
         session?.name ?? "Unknown",
         JSON.stringify({ dashboardStockCharts: parsed.data.dashboardStockCharts }),
+      ],
+    );
+  }
+  if (parsed.data.billingScan !== undefined) {
+    const v = parseBillingScan(JSON.stringify(parsed.data.billingScan));
+    await pool.query(
+      `INSERT INTO app_settings (company_id, key, value) VALUES ($1, $2, $3)
+       ON CONFLICT (company_id, key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,
+      [companyId, BILLING_SCAN_KEY, JSON.stringify(v)],
+    );
+    await pool.query(
+      `INSERT INTO audit_log (company_id, action, description, user_id, user_name, metadata)
+       VALUES ($1, 'settings_updated', $2, $3, $4, $5)`,
+      [
+        companyId,
+        `Billing scan set to ${v.mode === "off" ? "off" : `${v.mode === "barcode" ? "barcode" : "part no."}, ${v.qty === "ask" ? "ask qty" : "+1 per scan"}`}`,
+        session?.userId ?? 1,
+        session?.name ?? "Unknown",
+        JSON.stringify({ billingScan: v }),
       ],
     );
   }

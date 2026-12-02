@@ -3,6 +3,7 @@ import { useLocation } from "wouter";
 import { useAuth } from "@/contexts/use-auth";
 import {
   useListProducts,
+  useGetAppSettings,
   useCreateInvoice,
   useUpdateInvoice,
   useGetInvoice,
@@ -41,7 +42,7 @@ import {
 import {
   Trash2, Printer, Save, CheckCircle, Loader2, User, Phone, MapPin,
   ArrowLeft, ArrowRight, Search, Plus, Minus, Pencil, UserPlus, Share2, History, AlertTriangle,
-  ChevronDown,
+  ChevronDown, ScanBarcode,
 } from "lucide-react";
 import { playWarningBeep } from "@/lib/notification-sound";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -408,6 +409,16 @@ export default function Billing() {
   // Always refetch on open (not served from a stale cache) so a rate updated
   // a moment ago on Purchases / Price List / Inventory is what gets billed.
   const { data: products } = useListProducts({ forSale: true }, { query: { refetchOnMount: "always" } as any });
+  // Settings → Billing Scan: off hides the scan box.
+  const { data: appSettings } = useGetAppSettings();
+  const scanMode = appSettings?.billingScan?.mode ?? "off";
+  const scanAskQty = appSettings?.billingScan?.qty === "ask";
+  const [scanCode, setScanCode] = useState("");
+  const [scanQty, setScanQty] = useState("1");
+  const [scanPending, setScanPending] = useState<any>(null);
+  const [scanLast, setScanLast] = useState<string>("");
+  const scanInputRef = useRef<HTMLInputElement>(null);
+  const scanQtyRef = useRef<HTMLInputElement>(null);
   const { data: salesmanEntities } = useListEntities({ type: "salesman" } as any);
   const { data: existingInvoice } = useGetInvoice((editId ?? convertFromId) as number, { query: { enabled: isEditMode || isConvertMode } as any });
   // Invoices don't store the customer's pricing tier, only a name/GSTIN
@@ -736,6 +747,50 @@ export default function Billing() {
     setProductSearch("");
     setSearchOpen(false);
     return newIdx;
+  };
+
+  // Scan box: the product whose barcode (or part no.) is exactly the scanned
+  // code — the item code also counts, since the Barcode Generator prints it.
+  const findScanned = (raw: string) => {
+    const code = raw.trim().toLowerCase();
+    if (!code) return null;
+    const list = products ?? [];
+    const own = list.find((p: any) => String((scanMode === "part_no" ? p.partNo : p.barcode) ?? "").trim().toLowerCase() === code);
+    return own ?? list.find((p: any) => String(p.itemCode ?? "").trim().toLowerCase() === code) ?? null;
+  };
+  const addScanned = (p: any, q: number) => {
+    const existing = items.findIndex((i) => i.productId === p.id);
+    const now = existing >= 0 ? items[existing].qty + q : q;
+    if (existing >= 0) updateItem(existing, "qty", now);
+    else {
+      const idx = addProduct(p);
+      if (q !== 1) updateItem(idx, "qty", q);
+    }
+    setScanLast(`${p.name} — qty ${now}`);
+  };
+  const onScan = () => {
+    const p = findScanned(scanCode);
+    if (!p) {
+      toast({ title: `No product with ${scanMode === "part_no" ? "part no." : "barcode"} "${scanCode.trim()}"`, variant: "destructive" });
+      setScanCode("");
+      return;
+    }
+    setScanCode("");
+    if (scanAskQty) {
+      setScanPending(p);
+      setScanQty("1");
+      requestAnimationFrame(() => { scanQtyRef.current?.focus(); scanQtyRef.current?.select(); });
+      return;
+    }
+    addScanned(p, 1);
+    requestAnimationFrame(() => scanInputRef.current?.focus());
+  };
+  const onScanQty = () => {
+    const q = Number(scanQty);
+    if (!scanPending || !(q > 0)) return;
+    addScanned(scanPending, q);
+    setScanPending(null);
+    requestAnimationFrame(() => scanInputRef.current?.focus());
   };
 
   // After picking a product (Enter or click), jump straight into that row's
@@ -1279,6 +1334,46 @@ export default function Billing() {
               <CardTitle className="text-base">Line Items</CardTitle>
               <span className="text-xs text-muted-foreground">{items.length} item{items.length !== 1 ? "s" : ""}</span>
             </CardHeader>
+            {scanMode !== "off" && (
+              <div className="px-5 pb-2" data-testid="scan-box">
+                <div className="rounded-md border-2 border-dashed border-primary/40 bg-primary/5 p-2 flex items-center gap-2">
+                  <ScanBarcode className="w-5 h-5 text-primary shrink-0" />
+                  <Input
+                    ref={scanInputRef}
+                    value={scanCode}
+                    onChange={(e) => setScanCode(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); onScan(); } }}
+                    placeholder={scanMode === "part_no" ? "Scan or type Part No. + Enter" : "Scan barcode / QR + Enter"}
+                    className="h-9 bg-background"
+                    autoComplete="off"
+                    data-testid="input-scan"
+                  />
+                  {scanAskQty && (
+                    <Input
+                      ref={scanQtyRef}
+                      type="number"
+                      min={0}
+                      step="any"
+                      inputMode="decimal"
+                      value={scanQty}
+                      onChange={(e) => setScanQty(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); onScanQty(); } }}
+                      disabled={!scanPending}
+                      className="h-9 w-20 bg-background"
+                      placeholder="Qty"
+                      data-testid="input-scan-qty"
+                    />
+                  )}
+                </div>
+                <p className="text-[11px] text-muted-foreground mt-1 min-h-4" data-testid="scan-status">
+                  {scanPending
+                    ? `${scanPending.name} — type the qty and press Enter`
+                    : scanLast
+                      ? `Added: ${scanLast}`
+                      : scanAskQty ? "Scan, then type the qty." : "Each scan adds 1 — scan again to raise the qty."}
+                </p>
+              </div>
+            )}
             <div className="px-5 pb-3 relative" ref={searchRef}>
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />

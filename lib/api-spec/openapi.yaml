@@ -4099,10 +4099,29 @@ components:
               allowed:
                 type: boolean
 
+    BillingScan:
+      type: object
+      description: >
+        Scan-to-bill (Settings → Billing Scan). mode "off" hides the scan box on
+        Billing; "barcode" finds the product by its barcode (or item code — what
+        the Barcode Generator prints), "part_no" by its part no. qty "add_one"
+        adds 1 per scan (the same code again raises the qty); "ask" asks the qty
+        after each scan.
+      required: [mode, qty]
+      properties:
+        mode:
+          type: string
+          enum: [off, barcode, part_no]
+        qty:
+          type: string
+          enum: [add_one, ask]
+
     AppSettings:
       type: object
-      required: [defaultInvoiceTemplate, dashboardStockCharts]
+      required: [defaultInvoiceTemplate, dashboardStockCharts, billingScan]
       properties:
+        billingScan:
+          $ref: "#/components/schemas/BillingScan"
         defaultInvoiceTemplate:
           type: ["string", "null"]
         dashboardStockCharts:
@@ -4119,6 +4138,8 @@ components:
     AppSettingsUpdate:
       type: object
       properties:
+        billingScan:
+          $ref: "#/components/schemas/BillingScan"
         defaultInvoiceTemplate:
           type: string
         dashboardStockCharts:
