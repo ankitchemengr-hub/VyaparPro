@@ -2795,15 +2795,17 @@ function ReportTab() {
   const totalLtrs = runs.reduce((s, r) => s + (r.ltrs ?? 0), 0);
 
   const QtyLtrs = ({ qty, unit, ltrs }: { qty: number; unit: string; ltrs: number | null }) => (
-    <div className="flex shrink-0 gap-2 text-right">
-      <div className="min-w-[64px] rounded-md bg-primary/10 px-2 py-1">
-        <div className="text-base font-bold tabular-nums leading-tight">{fmtNum(qty)}</div>
-        <div className="text-[10px] uppercase text-muted-foreground">{unit || "Qty"}</div>
-      </div>
-      <div className="min-w-[64px] rounded-md bg-emerald-500/10 px-2 py-1">
-        <div className="text-base font-bold tabular-nums leading-tight">{ltrs != null ? fmtNum(ltrs) : "—"}</div>
-        <div className="text-[10px] uppercase text-muted-foreground">Ltrs</div>
-      </div>
+    <div className="mt-1.5 flex flex-wrap gap-1.5">
+      <span className="inline-flex items-baseline gap-1 rounded border border-primary/30 bg-primary/10 px-2 py-0.5 text-xs">
+        <span className="font-bold tabular-nums">{fmtNum(qty)}</span>
+        <span className="text-muted-foreground">{unit || "Qty"}</span>
+      </span>
+      {ltrs != null && (
+        <span className="inline-flex items-baseline gap-1 rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-xs">
+          <span className="font-bold tabular-nums">{fmtNum(ltrs)}</span>
+          <span className="text-muted-foreground">Ltrs</span>
+        </span>
+      )}
     </div>
   );
 
@@ -2889,28 +2891,28 @@ function ReportTab() {
       ) : view === "product" ? (
         <div className="rounded-lg border divide-y">
           {byProduct.map((g, i) => (
-            <div key={g.key} className="flex items-center gap-3 px-3 py-3">
-              <div className="w-6 shrink-0 text-xs text-muted-foreground tabular-nums">{i + 1}.</div>
+            <div key={g.key} className="flex gap-2 px-3 py-2.5">
+              <div className="w-6 shrink-0 pt-0.5 text-xs text-muted-foreground tabular-nums">{i + 1}.</div>
               <div className="min-w-0 flex-1">
                 <div className="font-semibold leading-snug break-words">{g.name}</div>
-                <div className="text-xs text-muted-foreground mt-0.5">
+                <QtyLtrs qty={g.qty} unit={g.unit} ltrs={g.ltrs} />
+                <div className="text-[11px] text-muted-foreground mt-1">
                   {g.runs} {g.runs === 1 ? "run" : "runs"} · last {fmtDone(g.last)}
                 </div>
               </div>
-              <QtyLtrs qty={g.qty} unit={g.unit} ltrs={g.ltrs} />
             </div>
           ))}
         </div>
       ) : (
         <div className="rounded-lg border divide-y">
           {runs.map((r, i) => (
-            <div key={r.id} className="flex items-center gap-3 px-3 py-3">
-              <div className="w-6 shrink-0 text-xs text-muted-foreground tabular-nums">{i + 1}.</div>
+            <div key={r.id} className="flex gap-2 px-3 py-2.5">
+              <div className="w-6 shrink-0 pt-0.5 text-xs text-muted-foreground tabular-nums">{i + 1}.</div>
               <div className="min-w-0 flex-1">
                 <div className="font-semibold leading-snug break-words">{r.name}</div>
-                <div className="text-xs text-muted-foreground mt-0.5">{fmtDone(r.completedAt)}</div>
+                <QtyLtrs qty={r.qty} unit={r.unit} ltrs={r.ltrs} />
+                <div className="text-[11px] text-muted-foreground mt-1">{fmtDone(r.completedAt)}</div>
               </div>
-              <QtyLtrs qty={r.qty} unit={r.unit} ltrs={r.ltrs} />
             </div>
           ))}
         </div>
