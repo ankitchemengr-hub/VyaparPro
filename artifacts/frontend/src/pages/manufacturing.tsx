@@ -2708,6 +2708,15 @@ function ViewTransferDialog({
 
 // --------------------------- REPORT TAB ---------------------------
 
+const fmtNum = (n: number) => n.toLocaleString("en-IN", { maximumFractionDigits: 2 });
+
+function fmtDone(v: any): string {
+  if (!v) return "—";
+  const d = new Date(v);
+  return d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) +
+    ", " + d.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
+}
+
 function ReportTab() {
   const { data: workloads, isLoading } = useListWorkloadCards();
   const { data: products } = useListProducts({});
@@ -2718,6 +2727,7 @@ function ReportTab() {
   const [fromDate, setFromDate] = useState(firstOfMonth);
   const [toDate, setToDate] = useState(today);
   const [search, setSearch] = useState("");
+  const [view, setView] = useState<"product" | "runs">("product");
 
   const productById = useMemo(() => {
     const m = new Map<number, any>();
@@ -2746,118 +2756,163 @@ function ReportTab() {
       );
   }, [workloads, fromDate, toDate, search]);
 
-  const totalQty = filtered.reduce((sum: number, c: any) => sum + Number(c.targetQty ?? 0), 0);
-  const totalLtrs = filtered.reduce((sum: number, c: any) => {
-    const prod = productById.get(c.productId);
-    const lpb = Number(prod?.litersPerBox ?? 0);
-    return sum + Number(c.targetQty ?? 0) * lpb;
-  }, 0);
+  const runs = useMemo(
+    () =>
+      filtered.map((c: any) => {
+        const prod = productById.get(c.productId);
+        const lpb = Number(prod?.litersPerBox ?? 0);
+        const qty = Number(c.targetQty ?? 0);
+        return {
+          id: c.id,
+          productId: c.productId,
+          name: String(c.productName ?? prod?.name ?? "—"),
+          unit: String(prod?.unit ?? ""),
+          qty,
+          ltrs: lpb > 0 ? qty * lpb : null,
+          completedAt: c.completedAt,
+        };
+      }),
+    [filtered, productById],
+  );
+
+  const byProduct = useMemo(() => {
+    const m = new Map<string, { key: string; name: string; unit: string; qty: number; ltrs: number | null; runs: number; last: any }>();
+    for (const r of runs) {
+      const key = String(r.productId ?? r.name);
+      const g = m.get(key);
+      if (!g) {
+        m.set(key, { key, name: r.name, unit: r.unit, qty: r.qty, ltrs: r.ltrs, runs: 1, last: r.completedAt });
+      } else {
+        g.qty += r.qty;
+        if (r.ltrs != null) g.ltrs = (g.ltrs ?? 0) + r.ltrs;
+        g.runs += 1;
+      }
+    }
+    return [...m.values()].sort((a, b) => b.qty - a.qty);
+  }, [runs]);
+
+  const totalQty = runs.reduce((s, r) => s + r.qty, 0);
+  const totalLtrs = runs.reduce((s, r) => s + (r.ltrs ?? 0), 0);
+
+  const QtyLtrs = ({ qty, unit, ltrs }: { qty: number; unit: string; ltrs: number | null }) => (
+    <div className="flex shrink-0 gap-2 text-right">
+      <div className="min-w-[64px] rounded-md bg-primary/10 px-2 py-1">
+        <div className="text-base font-bold tabular-nums leading-tight">{fmtNum(qty)}</div>
+        <div className="text-[10px] uppercase text-muted-foreground">{unit || "Qty"}</div>
+      </div>
+      <div className="min-w-[64px] rounded-md bg-emerald-500/10 px-2 py-1">
+        <div className="text-base font-bold tabular-nums leading-tight">{ltrs != null ? fmtNum(ltrs) : "—"}</div>
+        <div className="text-[10px] uppercase text-muted-foreground">Ltrs</div>
+      </div>
+    </div>
+  );
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4" data-testid="mfg-report">
       <div>
-        <h2 className="text-lg font-semibold">Assembly Report</h2>
+        <h2 className="text-lg font-semibold">Production Report</h2>
         <p className="text-sm text-muted-foreground mt-0.5">
-          All completed assembly runs within the selected date range.
+          What was made in the selected dates — quantity and litres.
         </p>
       </div>
 
       {/* Filters */}
-      <div className="flex flex-wrap gap-3 items-end">
-        <div className="space-y-1">
-          <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">From</label>
-          <Input
-            type="date"
-            value={fromDate}
-            onChange={(e) => setFromDate(e.target.value)}
-            className="w-[150px]"
-          />
-        </div>
-        <div className="space-y-1">
-          <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">To</label>
-          <Input
-            type="date"
-            value={toDate}
-            onChange={(e) => setToDate(e.target.value)}
-            className="w-[150px]"
-          />
-        </div>
-        <div className="space-y-1 flex-1 min-w-[180px]">
-          <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Search Product</label>
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-            <Input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Filter by product name…"
-              className="pl-9"
-            />
+      <div className="space-y-2">
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:gap-3">
+          <div className="space-y-1">
+            <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">From</label>
+            <Input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className="sm:w-[160px]" />
           </div>
+          <div className="space-y-1">
+            <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">To</label>
+            <Input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className="sm:w-[160px]" />
+          </div>
+        </div>
+        <div className="relative">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search product…"
+            className="pl-9 h-11"
+          />
         </div>
       </div>
 
-      {/* Summary */}
-      {!isLoading && filtered.length > 0 && (
-        <div className="flex gap-4 flex-wrap">
-          <div className="rounded-lg border bg-muted/30 px-4 py-2 text-sm">
-            <span className="text-muted-foreground">Runs: </span>
-            <span className="font-semibold">{filtered.length}</span>
+      {/* Totals */}
+      {!isLoading && runs.length > 0 && (
+        <div className="grid grid-cols-3 gap-2">
+          <div className="rounded-lg border bg-muted/30 p-3 text-center">
+            <div className="text-xl font-bold tabular-nums">{runs.length}</div>
+            <div className="text-[11px] uppercase text-muted-foreground">Runs</div>
           </div>
-          <div className="rounded-lg border bg-muted/30 px-4 py-2 text-sm">
-            <span className="text-muted-foreground">Total Qty: </span>
-            <span className="font-semibold">{totalQty.toLocaleString()}</span>
+          <div className="rounded-lg border bg-primary/5 p-3 text-center">
+            <div className="text-xl font-bold tabular-nums">{fmtNum(totalQty)}</div>
+            <div className="text-[11px] uppercase text-muted-foreground">Total Qty</div>
           </div>
-          {totalLtrs > 0 && (
-            <div className="rounded-lg border bg-muted/30 px-4 py-2 text-sm">
-              <span className="text-muted-foreground">Total Ltrs: </span>
-              <span className="font-semibold">{totalLtrs.toLocaleString()}</span>
-            </div>
-          )}
+          <div className="rounded-lg border bg-emerald-500/5 p-3 text-center">
+            <div className="text-xl font-bold tabular-nums">{totalLtrs > 0 ? fmtNum(totalLtrs) : "—"}</div>
+            <div className="text-[11px] uppercase text-muted-foreground">Total Ltrs</div>
+          </div>
         </div>
       )}
 
-      {/* Table */}
+      {/* View switch */}
+      {!isLoading && runs.length > 0 && (
+        <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1 text-sm sm:inline-grid sm:w-[320px]">
+          {([["product", "Product-wise"], ["runs", "All runs"]] as const).map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => setView(k)}
+              className={cn(
+                "rounded-md px-3 py-1.5 font-medium",
+                view === k ? "bg-background shadow-sm" : "text-muted-foreground",
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* List */}
       {isLoading ? (
         <div className="text-center py-12 text-muted-foreground">
           <Loader2 className="w-6 h-6 animate-spin mx-auto" />
         </div>
-      ) : filtered.length === 0 ? (
+      ) : runs.length === 0 ? (
         <div className="text-center py-16 border border-dashed rounded-lg">
           <Factory className="mx-auto h-10 w-10 text-muted-foreground opacity-20 mb-3" />
-          <p className="text-sm text-muted-foreground">No assembly records found for the selected period.</p>
+          <p className="text-sm text-muted-foreground">No production found for the selected dates.</p>
+        </div>
+      ) : view === "product" ? (
+        <div className="rounded-lg border divide-y">
+          {byProduct.map((g, i) => (
+            <div key={g.key} className="flex items-center gap-3 px-3 py-3">
+              <div className="w-6 shrink-0 text-xs text-muted-foreground tabular-nums">{i + 1}.</div>
+              <div className="min-w-0 flex-1">
+                <div className="font-semibold leading-snug break-words">{g.name}</div>
+                <div className="text-xs text-muted-foreground mt-0.5">
+                  {g.runs} {g.runs === 1 ? "run" : "runs"} · last {fmtDone(g.last)}
+                </div>
+              </div>
+              <QtyLtrs qty={g.qty} unit={g.unit} ltrs={g.ltrs} />
+            </div>
+          ))}
         </div>
       ) : (
-        <div className="rounded-lg border overflow-hidden">
-          <div className="grid grid-cols-12 gap-2 px-4 py-2 text-xs uppercase text-muted-foreground font-medium bg-muted/50">
-            <div className="col-span-5 sm:col-span-4">Product</div>
-            <div className="col-span-3 sm:col-span-2 text-right">Qty</div>
-            <div className="col-span-4 sm:col-span-2 text-right">Ltrs</div>
-            <div className="hidden sm:block sm:col-span-4 text-right">Completed At</div>
-          </div>
-          <div className="divide-y">
-            {filtered.map((c: any) => {
-              const prod = productById.get(c.productId);
-              const lpb = Number(prod?.litersPerBox ?? 0);
-              const ltrs = Number(c.targetQty ?? 0) * lpb;
-              return (
-                <div key={c.id} className="grid grid-cols-12 gap-2 px-4 py-3 items-center text-sm">
-                  <div className="col-span-5 sm:col-span-4 font-medium line-clamp-1">
-                    {c.productName}
-                    <div className="text-[11px] text-muted-foreground font-normal sm:hidden">
-                      {c.completedAt ? new Date(c.completedAt).toLocaleString() : "—"}
-                    </div>
-                  </div>
-                  <div className="col-span-3 sm:col-span-2 text-right tabular-nums font-medium">{Number(c.targetQty).toLocaleString()}</div>
-                  <div className="col-span-4 sm:col-span-2 text-right tabular-nums font-medium">
-                    {lpb > 0 ? ltrs.toLocaleString() : "—"}
-                  </div>
-                  <div className="hidden sm:block sm:col-span-4 text-right text-xs text-muted-foreground">
-                    {c.completedAt ? new Date(c.completedAt).toLocaleString() : "—"}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+        <div className="rounded-lg border divide-y">
+          {runs.map((r, i) => (
+            <div key={r.id} className="flex items-center gap-3 px-3 py-3">
+              <div className="w-6 shrink-0 text-xs text-muted-foreground tabular-nums">{i + 1}.</div>
+              <div className="min-w-0 flex-1">
+                <div className="font-semibold leading-snug break-words">{r.name}</div>
+                <div className="text-xs text-muted-foreground mt-0.5">{fmtDone(r.completedAt)}</div>
+              </div>
+              <QtyLtrs qty={r.qty} unit={r.unit} ltrs={r.ltrs} />
+            </div>
+          ))}
         </div>
       )}
     </div>
