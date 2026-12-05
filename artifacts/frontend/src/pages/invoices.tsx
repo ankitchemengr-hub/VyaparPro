@@ -26,7 +26,10 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
 import { format, startOfMonth, startOfDay, subDays } from "date-fns";
-import { Pencil, Trash2, Loader2, UserCircle2, Eye, CalendarIcon, X, IndianRupee, Filter, AlertTriangle, Plus, FileOutput } from "lucide-react";
+import { Pencil, Trash2, Loader2, UserCircle2, Eye, CalendarIcon, X, IndianRupee, Filter, AlertTriangle, Plus, FileOutput, Printer, FileText, List } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { BulkInvoicePrint, bulkTotals, type BulkPrintMode, type BulkPrintRow } from "@/components/bulk-invoice-print";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
 import { cn } from "@/lib/utils";
@@ -77,6 +80,12 @@ export default function Invoices({ initialType = "all", pageTitle }: { initialTy
   // Admin: only invoices a non-admin billed below the price-list rate.
   const [belowRateOnly, setBelowRateOnly] = useState<boolean>(saved?.belowRateOnly ?? false);
   const [deleting, setDeleting] = useState<{ id: number; invoiceNo: string; invoiceType: string } | null>(null);
+  // Tick boxes: pick several bills → totals, print, delete.
+  const [selected, setSelected] = useState<Set<number>>(() => new Set());
+  const [printChoiceOpen, setPrintChoiceOpen] = useState(false);
+  const [printJob, setPrintJob] = useState<{ mode: BulkPrintMode; rows: BulkPrintRow[] } | null>(null);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
 
   useEffect(() => {
     filterStore.set(storeKey, { search, type, payStatus, dateFrom, dateTo, createdByUserId, lossOnly, belowRateOnly });
@@ -150,6 +159,67 @@ export default function Invoices({ initialType = "all", pageTitle }: { initialTy
   });
   const lossInvoiceCount = payFiltered.filter((inv) => lossItems(inv) > 0).length;
   const displayedInvoices = lossOnly ? payFiltered.filter((inv) => lossItems(inv) > 0) : payFiltered;
+
+  // Only ticked bills still in the list count (a filter change hides the rest).
+  const selectedRows: BulkPrintRow[] = displayedInvoices
+    .filter((inv) => selected.has(inv.id))
+    .map((inv: any) => ({
+      id: inv.id,
+      invoiceNo: String(inv.invoiceNo),
+      invoiceDate: inv.invoiceDate,
+      invoiceType: inv.invoiceType,
+      customerName: inv.customerName ?? null,
+      grandTotal: Number(inv.grandTotal ?? 0),
+      amountPaid: noPayTypes.has(inv.invoiceType) ? 0 : Number(inv.amountPaid ?? 0),
+      balanceDue: noPayTypes.has(inv.invoiceType) ? 0 : Number(inv.balanceDue ?? 0),
+      status: inv.status,
+    }));
+  const selTotals = bulkTotals(selectedRows);
+  const allShownSelected = displayedInvoices.length > 0 && displayedInvoices.every((inv) => selected.has(inv.id));
+  const someShownSelected = selectedRows.length > 0 && !allShownSelected;
+  const toggleOne = (id: number, on: boolean) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(id); else next.delete(id);
+      return next;
+    });
+  const toggleAllShown = (on: boolean) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      displayedInvoices.forEach((inv) => (on ? next.add(inv.id) : next.delete(inv.id)));
+      return next;
+    });
+  const clearSelection = () => setSelected(new Set());
+  const startPrint = (mode: BulkPrintMode) => {
+    setPrintChoiceOpen(false);
+    setPrintJob({ mode, rows: selectedRows });
+  };
+  const deletableSelected = selectedRows.filter((r) => r.status !== "cancelled");
+
+  const handleBulkDelete = async () => {
+    setBulkDeleting(true);
+    let ok = 0;
+    const failed: string[] = [];
+    for (const r of deletableSelected) {
+      try {
+        await deleteInvoice.mutateAsync({ id: r.id });
+        ok++;
+      } catch {
+        failed.push(r.invoiceNo);
+      }
+    }
+    queryClient.invalidateQueries({ queryKey: getListInvoicesQueryKey() });
+    setBulkDeleting(false);
+    setBulkDeleteOpen(false);
+    clearSelection();
+    toast({
+      title: `${ok} bill${ok === 1 ? "" : "s"} moved to Recycle Bin`,
+      description: failed.length
+        ? `Could not delete: ${failed.slice(0, 10).join(", ")}${failed.length > 10 ? "…" : ""}`
+        : "Inventory was not changed. They can be restored or permanently deleted from the Recycle Bin.",
+      variant: failed.length ? "destructive" : undefined,
+    });
+  };
 
   const handleConfirmDelete = () => {
     if (!deleting) return;
@@ -370,11 +440,70 @@ export default function Invoices({ initialType = "all", pageTitle }: { initialTy
         </CardContent>
       </Card>
 
+      {selectedRows.length > 0 && (
+        <div
+          className="sticky top-0 z-20 rounded-lg border-2 border-primary/40 bg-background p-3 shadow-md space-y-3"
+          data-testid="bar-invoice-selection"
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold" data-testid="text-selected-count">
+              {selectedRows.length} selected
+            </span>
+            <Button variant="ghost" size="sm" className="h-8 px-2 text-muted-foreground" onClick={clearSelection} data-testid="button-clear-selection">
+              <X className="h-4 w-4 mr-1" />Clear
+            </Button>
+            <div className="ml-auto flex gap-2">
+              <Button size="sm" onClick={() => setPrintChoiceOpen(true)} data-testid="button-bulk-print">
+                <Printer className="h-4 w-4 mr-1.5" />Print
+              </Button>
+              {isAdmin && (
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  disabled={deletableSelected.length === 0}
+                  onClick={() => setBulkDeleteOpen(true)}
+                  data-testid="button-bulk-delete"
+                >
+                  <Trash2 className="h-4 w-4 mr-1.5" />Delete
+                </Button>
+              )}
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-5 text-sm">
+            {[
+              { label: "Bill Amount", value: selTotals.billed, cls: "bg-primary/10", id: "billed" },
+              { label: "GST Bills", value: selTotals.gst, cls: "bg-muted/50", id: "gst" },
+              { label: "Non-GST Bills", value: selTotals.nonGst, cls: "bg-muted/50", id: "non-gst" },
+              { label: "Paid", value: selTotals.paid, cls: "bg-green-500/10", id: "paid" },
+              { label: "Balance", value: selTotals.balance, cls: "bg-red-500/10", id: "balance" },
+            ].map((t) => (
+              <div key={t.id} className={cn("rounded-md px-3 py-2", t.cls)} data-testid={`text-selected-${t.id}`}>
+                <div className="text-[11px] uppercase text-muted-foreground">{t.label}</div>
+                <div className="font-bold tabular-nums">₹{t.value.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</div>
+              </div>
+            ))}
+          </div>
+          {selectedRows.some((r) => r.status === "cancelled") && (
+            <p className="text-xs text-muted-foreground">Cancelled bills are not added to the totals.</p>
+          )}
+        </div>
+      )}
+
       <Card>
         <CardContent className="p-0">
           <Table>
             <TableHeader>
               <TableRow>
+                <TableHead className="w-10 pr-0">
+                  <Checkbox
+                    checked={allShownSelected ? true : someShownSelected ? "indeterminate" : false}
+                    onCheckedChange={(v) => toggleAllShown(v === true)}
+                    disabled={displayedInvoices.length === 0}
+                    aria-label="Select all invoices shown"
+                    className="h-5 w-5"
+                    data-testid="checkbox-select-all-invoices"
+                  />
+                </TableHead>
                 {/* Phones show the bill's short date here instead of its number. */}
                 <TableHead><span className="sm:hidden">Date</span><span className="hidden sm:inline">Invoice No</span></TableHead>
                 <TableHead className="hidden sm:table-cell">Date</TableHead>
@@ -392,11 +521,11 @@ export default function Invoices({ initialType = "all", pageTitle }: { initialTy
             <TableBody>
               {isLoading ? (
                 <TableRow>
-                  <TableCell colSpan={(isAdmin ? 10 : 8) + (showPartyBalance ? 1 : 0)} className="text-center py-8">Loading...</TableCell>
+                  <TableCell colSpan={(isAdmin ? 11 : 9) + (showPartyBalance ? 1 : 0)} className="text-center py-8">Loading...</TableCell>
                 </TableRow>
               ) : displayedInvoices.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={(isAdmin ? 10 : 8) + (showPartyBalance ? 1 : 0)} className="text-center py-8">No invoices found.</TableCell>
+                  <TableCell colSpan={(isAdmin ? 11 : 9) + (showPartyBalance ? 1 : 0)} className="text-center py-8">No invoices found.</TableCell>
                 </TableRow>
               ) : (
                 displayedInvoices.map((invoice) => {
@@ -415,7 +544,17 @@ export default function Invoices({ initialType = "all", pageTitle }: { initialTy
                           ? "bg-rose-50 dark:bg-rose-950/25 hover:bg-rose-100/70 dark:hover:bg-rose-950/40 border-l-4 border-l-rose-500"
                           : bySalesman ? "bg-amber-50/60 dark:bg-amber-950/20 hover:bg-amber-100/60 dark:hover:bg-amber-950/30 border-l-2 border-l-amber-500" : undefined
                     }
+                    data-state={selected.has(invoice.id) ? "selected" : undefined}
                   >
+                    <TableCell className="w-10 pr-0">
+                      <Checkbox
+                        checked={selected.has(invoice.id)}
+                        onCheckedChange={(v) => toggleOne(invoice.id, v === true)}
+                        aria-label={`Select invoice ${invoice.invoiceNo}`}
+                        className="h-5 w-5"
+                        data-testid={`checkbox-invoice-${invoice.id}`}
+                      />
+                    </TableCell>
                     <TableCell className={bySalesman ? "font-mono font-semibold italic text-amber-900 dark:text-amber-200" : "font-medium"}>
                       <span className="sm:hidden whitespace-nowrap not-italic font-sans" data-testid={`text-short-date-${invoice.id}`}>
                         {(() => {
@@ -619,6 +758,82 @@ export default function Invoices({ initialType = "all", pageTitle }: { initialTy
         invoiceId={viewingReceiptInvoiceId}
         onOpenChange={(o) => !o && setViewingReceiptInvoiceId(null)}
       />
+
+      {/* Print the ticked bills: full invoices or one summary list */}
+      <Dialog open={printChoiceOpen} onOpenChange={setPrintChoiceOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Print {selectedRows.length} selected bill{selectedRows.length === 1 ? "" : "s"}</DialogTitle>
+            <DialogDescription>How do you want to print them?</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-3">
+            <button
+              type="button"
+              onClick={() => startPrint("full")}
+              className="flex items-start gap-3 rounded-lg border-2 p-4 text-left hover:border-primary hover:bg-primary/5"
+              data-testid="button-bulk-print-full"
+            >
+              <FileText className="h-6 w-6 shrink-0 text-primary" />
+              <span>
+                <span className="block font-semibold">Full invoices</span>
+                <span className="block text-sm text-muted-foreground">
+                  Every bill printed in full, exactly like the regular invoice print — one bill per page.
+                </span>
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => startPrint("list")}
+              className="flex items-start gap-3 rounded-lg border-2 p-4 text-left hover:border-primary hover:bg-primary/5"
+              data-testid="button-bulk-print-list"
+            >
+              <List className="h-6 w-6 shrink-0 text-primary" />
+              <span>
+                <span className="block font-semibold">Summary list</span>
+                <span className="block text-sm text-muted-foreground">
+                  One sheet: bill no, date, customer, amount, paid and balance, with the totals.
+                </span>
+              </span>
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {printJob && (
+        <BulkInvoicePrint
+          mode={printJob.mode}
+          rows={printJob.rows}
+          title={pageTitle ?? "Invoices"}
+          onDone={() => setPrintJob(null)}
+        />
+      )}
+
+      {/* Bulk delete confirm */}
+      <AlertDialog open={bulkDeleteOpen} onOpenChange={(o) => !bulkDeleting && setBulkDeleteOpen(o)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete {deletableSelected.length} bill{deletableSelected.length === 1 ? "" : "s"}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {deletableSelected.slice(0, 12).map((r) => r.invoiceNo).join(", ")}
+              {deletableSelected.length > 12 ? ` and ${deletableSelected.length - 12} more` : ""}.
+              {" "}They move to the <strong>Recycle Bin</strong>; inventory is <strong>not</strong> changed.
+              Each delete is recorded in the audit log.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={bulkDeleting}>Keep</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => { e.preventDefault(); handleBulkDelete(); }}
+              disabled={bulkDeleting}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              data-testid="button-confirm-bulk-delete"
+            >
+              {bulkDeleting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Yes, delete {deletableSelected.length}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Delete confirm */}
       <AlertDialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
