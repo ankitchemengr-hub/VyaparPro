@@ -84,7 +84,10 @@ const sections: LegalSection[] = [
     body: (
       <p>
         We use a necessary session cookie to keep you signed in, and the browser's local storage for small
-        preferences (such as your last-used filters). We do not use advertising cookies.
+        preferences (such as your last-used filters). On our public website we use Microsoft Clarity and Google
+        Analytics to count visits and see which pages help visitors, so that we can improve the site; they set
+        their own cookies and record how pages are used (clicks, scrolls), not what you type into forms. They are
+        not used inside your ERP. We do not use advertising cookies.
       </p>
     ),
   },

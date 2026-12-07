@@ -17,7 +17,7 @@ export const LEGAL = {
   // Courts whose jurisdiction applies to disputes.
   jurisdictionCity: "Solapur",
   // Bump whenever the wording of any of the three pages changes.
-  lastUpdated: "16 October 2026",
+  lastUpdated: "7 December 2026",
 } as const;
 
 // True while any placeholder above is still unfilled — the pages show a

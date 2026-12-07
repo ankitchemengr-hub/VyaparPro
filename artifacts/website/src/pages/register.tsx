@@ -18,6 +18,7 @@ import { Loader2, CheckCircle2, Building2 } from "lucide-react";
 import { SiteHeader } from "@/components/site/site-header";
 import { SiteFooter } from "@/components/site/site-footer";
 import { CodeEntry, apiErrorText } from "@/components/code-entry";
+import { track } from "@/lib/analytics";
 
 declare global {
   interface Window {
@@ -62,6 +63,7 @@ export default function PortalRegister() {
   } | null>(null);
 
   const afterVerified = (p: { subscriptionId: number; requiresPayment: boolean }) => {
+    track("signup_verified");
     if (p.requiresPayment) {
       setStep("paying");
       runPayment(p.subscriptionId, form.planSlug);
@@ -201,6 +203,7 @@ export default function PortalRegister() {
       },
       {
         onSuccess: (result) => {
+          track("signup_submitted");
           const v = (result as any).verification as { challengeId: string; email: string; sent: boolean } | null | undefined;
           if (v?.challengeId) {
             // Prove the email first; payment / trial continues after the code.

@@ -165,14 +165,14 @@ export default function PortalDashboard() {
                   </CardContent>
                 </Card>
               </Link>
-              <a href="/#" onClick={(e) => e.preventDefault()}>
-                <Card className="hover:border-blue-400 transition-colors cursor-pointer h-full opacity-60">
+              <Link href="/help">
+                <Card className="hover:border-blue-400 transition-colors cursor-pointer h-full">
                   <CardContent className="p-5 flex items-center gap-3">
                     <PlayCircle className="w-5 h-5 text-orange-500" />
-                    <div><div className="font-medium">Watch Tutorials</div><div className="text-xs text-slate-500">Coming soon</div></div>
+                    <div><div className="font-medium">Help & Tutorials</div><div className="text-xs text-slate-500">Step-by-step guides</div></div>
                   </CardContent>
                 </Card>
-              </a>
+              </Link>
               <Link href="/contact">
                 <Card className="hover:border-blue-400 transition-colors cursor-pointer h-full">
                   <CardContent className="p-5 flex items-center gap-3">
