@@ -26,7 +26,7 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
 import { format, startOfMonth, startOfDay, subDays } from "date-fns";
-import { Pencil, Trash2, Loader2, UserCircle2, Eye, CalendarIcon, X, IndianRupee, Filter, AlertTriangle, Plus, FileOutput, Printer, FileText, List } from "lucide-react";
+import { Pencil, Trash2, Loader2, UserCircle2, Eye, CalendarIcon, X, IndianRupee, Filter, AlertTriangle, Plus, FileOutput, Printer, FileText, List, CheckSquare, CheckCheck } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { BulkInvoicePrint, bulkTotals, type BulkPrintMode, type BulkPrintRow } from "@/components/bulk-invoice-print";
@@ -82,6 +82,8 @@ export default function Invoices({ initialType = "all", pageTitle }: { initialTy
   const [deleting, setDeleting] = useState<{ id: number; invoiceNo: string; invoiceType: string } | null>(null);
   // Tick boxes: pick several bills → totals, print, delete.
   const [selected, setSelected] = useState<Set<number>>(() => new Set());
+  // Tick boxes show only after "Select" is pressed.
+  const [selectMode, setSelectMode] = useState(false);
   const [printChoiceOpen, setPrintChoiceOpen] = useState(false);
   const [printJob, setPrintJob] = useState<{ mode: BulkPrintMode; rows: BulkPrintRow[] } | null>(null);
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
@@ -190,6 +192,8 @@ export default function Invoices({ initialType = "all", pageTitle }: { initialTy
       return next;
     });
   const clearSelection = () => setSelected(new Set());
+  const exitSelectMode = () => { clearSelection(); setSelectMode(false); };
+  const colCount = (isAdmin ? 10 : 8) + (showPartyBalance ? 1 : 0) + (selectMode ? 1 : 0);
   const startPrint = (mode: BulkPrintMode) => {
     setPrintChoiceOpen(false);
     setPrintJob({ mode, rows: selectedRows });
@@ -246,7 +250,51 @@ export default function Invoices({ initialType = "all", pageTitle }: { initialTy
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-bold tracking-tight">{pageTitle ?? "Invoices"}</h1>
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="text-3xl font-bold tracking-tight mr-1">{pageTitle ?? "Invoices"}</h1>
+          {!selectMode ? (
+            <button
+              type="button"
+              onClick={() => setSelectMode(true)}
+              className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary hover:bg-primary/20"
+              data-testid="button-select-mode"
+            >
+              <CheckSquare className="h-3.5 w-3.5" /> Select
+            </button>
+          ) : (
+            <div className="flex flex-wrap items-center gap-1.5" data-testid="bar-select-mode">
+              {!allShownSelected ? (
+                <button
+                  type="button"
+                  onClick={() => toggleAllShown(true)}
+                  disabled={displayedInvoices.length === 0}
+                  className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary hover:bg-primary/20 disabled:opacity-50"
+                  data-testid="button-select-all"
+                >
+                  <CheckCheck className="h-3.5 w-3.5" /> Select all ({displayedInvoices.length})
+                </button>
+              ) : null}
+              {selectedRows.length > 0 && (
+                <button
+                  type="button"
+                  onClick={clearSelection}
+                  className="inline-flex items-center gap-1 rounded-full bg-muted px-3 py-1 text-xs font-semibold text-muted-foreground hover:bg-muted/70"
+                  data-testid="button-unselect-all"
+                >
+                  <X className="h-3.5 w-3.5" /> Unselect all
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={exitSelectMode}
+                className="inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-semibold text-muted-foreground hover:bg-muted"
+                data-testid="button-exit-select"
+              >
+                Done
+              </button>
+            </div>
+          )}
+        </div>
         {isQuotationsPage && (
           <Button onClick={() => setLocation("/billing?docType=quotation")} data-testid="button-new-quotation">
             <Plus className="w-4 h-4 mr-1.5" /> New Quotation
@@ -440,7 +488,7 @@ export default function Invoices({ initialType = "all", pageTitle }: { initialTy
         </CardContent>
       </Card>
 
-      {selectedRows.length > 0 && (
+      {selectMode && selectedRows.length > 0 && (
         <div
           className="sticky top-0 z-20 rounded-lg border-2 border-primary/40 bg-background p-3 shadow-md space-y-3"
           data-testid="bar-invoice-selection"
@@ -449,9 +497,6 @@ export default function Invoices({ initialType = "all", pageTitle }: { initialTy
             <span className="font-semibold" data-testid="text-selected-count">
               {selectedRows.length} selected
             </span>
-            <Button variant="ghost" size="sm" className="h-8 px-2 text-muted-foreground" onClick={clearSelection} data-testid="button-clear-selection">
-              <X className="h-4 w-4 mr-1" />Clear
-            </Button>
             <div className="ml-auto flex gap-2">
               <Button size="sm" onClick={() => setPrintChoiceOpen(true)} data-testid="button-bulk-print">
                 <Printer className="h-4 w-4 mr-1.5" />Print
@@ -494,16 +539,18 @@ export default function Invoices({ initialType = "all", pageTitle }: { initialTy
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="w-10 pr-0">
-                  <Checkbox
-                    checked={allShownSelected ? true : someShownSelected ? "indeterminate" : false}
-                    onCheckedChange={(v) => toggleAllShown(v === true)}
-                    disabled={displayedInvoices.length === 0}
-                    aria-label="Select all invoices shown"
-                    className="h-5 w-5"
-                    data-testid="checkbox-select-all-invoices"
-                  />
-                </TableHead>
+                {selectMode && (
+                  <TableHead className="w-10 pr-0">
+                    <Checkbox
+                      checked={allShownSelected ? true : someShownSelected ? "indeterminate" : false}
+                      onCheckedChange={(v) => toggleAllShown(v === true)}
+                      disabled={displayedInvoices.length === 0}
+                      aria-label="Select all invoices shown"
+                      className="h-5 w-5"
+                      data-testid="checkbox-select-all-invoices"
+                    />
+                  </TableHead>
+                )}
                 {/* Phones show the bill's short date here instead of its number. */}
                 <TableHead><span className="sm:hidden">Date</span><span className="hidden sm:inline">Invoice No</span></TableHead>
                 <TableHead className="hidden sm:table-cell">Date</TableHead>
@@ -521,11 +568,11 @@ export default function Invoices({ initialType = "all", pageTitle }: { initialTy
             <TableBody>
               {isLoading ? (
                 <TableRow>
-                  <TableCell colSpan={(isAdmin ? 11 : 9) + (showPartyBalance ? 1 : 0)} className="text-center py-8">Loading...</TableCell>
+                  <TableCell colSpan={colCount} className="text-center py-8">Loading...</TableCell>
                 </TableRow>
               ) : displayedInvoices.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={(isAdmin ? 11 : 9) + (showPartyBalance ? 1 : 0)} className="text-center py-8">No invoices found.</TableCell>
+                  <TableCell colSpan={colCount} className="text-center py-8">No invoices found.</TableCell>
                 </TableRow>
               ) : (
                 displayedInvoices.map((invoice) => {
@@ -544,17 +591,24 @@ export default function Invoices({ initialType = "all", pageTitle }: { initialTy
                           ? "bg-rose-50 dark:bg-rose-950/25 hover:bg-rose-100/70 dark:hover:bg-rose-950/40 border-l-4 border-l-rose-500"
                           : bySalesman ? "bg-amber-50/60 dark:bg-amber-950/20 hover:bg-amber-100/60 dark:hover:bg-amber-950/30 border-l-2 border-l-amber-500" : undefined
                     }
-                    data-state={selected.has(invoice.id) ? "selected" : undefined}
+                    data-state={selectMode && selected.has(invoice.id) ? "selected" : undefined}
+                    onClick={selectMode ? (e) => {
+                      // In select mode a tap anywhere on the row (not a button) ticks it.
+                      if ((e.target as HTMLElement).closest("button, a, input, [role=checkbox]")) return;
+                      toggleOne(invoice.id, !selected.has(invoice.id));
+                    } : undefined}
                   >
-                    <TableCell className="w-10 pr-0">
-                      <Checkbox
-                        checked={selected.has(invoice.id)}
-                        onCheckedChange={(v) => toggleOne(invoice.id, v === true)}
-                        aria-label={`Select invoice ${invoice.invoiceNo}`}
-                        className="h-5 w-5"
-                        data-testid={`checkbox-invoice-${invoice.id}`}
-                      />
-                    </TableCell>
+                    {selectMode && (
+                      <TableCell className="w-10 pr-0">
+                        <Checkbox
+                          checked={selected.has(invoice.id)}
+                          onCheckedChange={(v) => toggleOne(invoice.id, v === true)}
+                          aria-label={`Select invoice ${invoice.invoiceNo}`}
+                          className="h-5 w-5"
+                          data-testid={`checkbox-invoice-${invoice.id}`}
+                        />
+                      </TableCell>
+                    )}
                     <TableCell className={bySalesman ? "font-mono font-semibold italic text-amber-900 dark:text-amber-200" : "font-medium"}>
                       <span className="sm:hidden whitespace-nowrap not-italic font-sans" data-testid={`text-short-date-${invoice.id}`}>
                         {(() => {
