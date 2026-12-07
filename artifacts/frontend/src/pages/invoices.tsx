@@ -192,6 +192,11 @@ export default function Invoices({ initialType = "all", pageTitle }: { initialTy
       return next;
     });
   const clearSelection = () => setSelected(new Set());
+  // A new filter / search starts a fresh selection, so only bills in the
+  // current result can ever be ticked (no hidden ticks from an older filter).
+  useEffect(() => {
+    setSelected(new Set());
+  }, [search, type, payStatus, dateFrom, dateTo, createdByUserId, lossOnly, belowRateOnly]);
   const exitSelectMode = () => { clearSelection(); setSelectMode(false); };
   const colCount = (isAdmin ? 10 : 8) + (showPartyBalance ? 1 : 0) + (selectMode ? 1 : 0);
   const startPrint = (mode: BulkPrintMode) => {
