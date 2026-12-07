@@ -250,51 +250,7 @@ export default function Invoices({ initialType = "all", pageTitle }: { initialTy
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-3xl font-bold tracking-tight mr-1">{pageTitle ?? "Invoices"}</h1>
-          {!selectMode ? (
-            <button
-              type="button"
-              onClick={() => setSelectMode(true)}
-              className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary hover:bg-primary/20"
-              data-testid="button-select-mode"
-            >
-              <CheckSquare className="h-3.5 w-3.5" /> Select
-            </button>
-          ) : (
-            <div className="flex flex-wrap items-center gap-1.5" data-testid="bar-select-mode">
-              {!allShownSelected ? (
-                <button
-                  type="button"
-                  onClick={() => toggleAllShown(true)}
-                  disabled={displayedInvoices.length === 0}
-                  className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary hover:bg-primary/20 disabled:opacity-50"
-                  data-testid="button-select-all"
-                >
-                  <CheckCheck className="h-3.5 w-3.5" /> Select all ({displayedInvoices.length})
-                </button>
-              ) : null}
-              {selectedRows.length > 0 && (
-                <button
-                  type="button"
-                  onClick={clearSelection}
-                  className="inline-flex items-center gap-1 rounded-full bg-muted px-3 py-1 text-xs font-semibold text-muted-foreground hover:bg-muted/70"
-                  data-testid="button-unselect-all"
-                >
-                  <X className="h-3.5 w-3.5" /> Unselect all
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={exitSelectMode}
-                className="inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-semibold text-muted-foreground hover:bg-muted"
-                data-testid="button-exit-select"
-              >
-                Done
-              </button>
-            </div>
-          )}
-        </div>
+        <h1 className="text-3xl font-bold tracking-tight">{pageTitle ?? "Invoices"}</h1>
         {isQuotationsPage && (
           <Button onClick={() => setLocation("/billing?docType=quotation")} data-testid="button-new-quotation">
             <Plus className="w-4 h-4 mr-1.5" /> New Quotation
@@ -484,6 +440,51 @@ export default function Invoices({ initialType = "all", pageTitle }: { initialTy
             <span className="shrink-0 ml-auto sm:ml-0 text-sm text-muted-foreground" data-testid="text-result-count">
               {isLoading ? "Loading…" : `${displayedInvoices.length} invoice${displayedInvoices.length === 1 ? "" : "s"}`}
             </span>
+          </div>
+          {/* Select: under the search bar, shows the tick boxes. */}
+          <div className="mt-3 flex flex-wrap items-center gap-1.5">
+            {!selectMode ? (
+              <button
+                type="button"
+                onClick={() => setSelectMode(true)}
+                className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary hover:bg-primary/20"
+                data-testid="button-select-mode"
+              >
+                <CheckSquare className="h-3.5 w-3.5" /> Select
+              </button>
+            ) : (
+              <div className="flex flex-wrap items-center gap-1.5" data-testid="bar-select-mode">
+                {!allShownSelected ? (
+                  <button
+                    type="button"
+                    onClick={() => toggleAllShown(true)}
+                    disabled={displayedInvoices.length === 0}
+                    className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary hover:bg-primary/20 disabled:opacity-50"
+                    data-testid="button-select-all"
+                  >
+                    <CheckCheck className="h-3.5 w-3.5" /> Select all ({displayedInvoices.length})
+                  </button>
+                ) : null}
+                {selectedRows.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={clearSelection}
+                    className="inline-flex items-center gap-1 rounded-full bg-muted px-3 py-1 text-xs font-semibold text-muted-foreground hover:bg-muted/70"
+                    data-testid="button-unselect-all"
+                  >
+                    <X className="h-3.5 w-3.5" /> Unselect all
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={exitSelectMode}
+                  className="inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-semibold text-muted-foreground hover:bg-muted"
+                  data-testid="button-exit-select"
+                >
+                  Done
+                </button>
+              </div>
+            )}
           </div>
         </CardContent>
       </Card>
