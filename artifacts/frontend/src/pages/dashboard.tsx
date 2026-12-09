@@ -49,6 +49,7 @@ import {
 } from "lucide-react";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { usePlan } from "@/lib/plan";
+import { OnboardingChecklist } from "@/components/onboarding-checklist";
 
 // Fixed, colorblind-validated categorical order (see index.css --stock-pie-*)
 // — never cycled arbitrarily, so a given slot always sits next to the same
@@ -641,6 +642,8 @@ export default function Dashboard() {
           <p className="text-muted-foreground mt-2">Overview of business performance and alerts.</p>
         </div>
       </div>
+
+      {isAdmin && <OnboardingChecklist />}
 
       {isAdmin && (
         <div className="grid gap-4 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4">

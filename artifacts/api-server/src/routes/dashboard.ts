@@ -766,4 +766,32 @@ router.get("/search", async (req, res): Promise<void> => {
   });
 });
 
+// GET /dashboard/onboarding — the "Get started" checklist for a new company's
+// admin. Every step is worked out from the company's own data, so a step
+// ticks itself the moment it's done anywhere in the app.
+router.get("/dashboard/onboarding", async (req, res): Promise<void> => {
+  const companyId = getCompanyId(req);
+  const row = await queryOne(
+    `SELECT
+       (SELECT config FROM print_settings WHERE company_id = $1) AS print_config,
+       (SELECT logo IS NOT NULL AND logo <> '' FROM companies WHERE id = $1) AS has_logo,
+       EXISTS (SELECT 1 FROM products WHERE company_id = $1 AND deleted_at IS NULL) AS has_product,
+       EXISTS (SELECT 1 FROM entities WHERE company_id = $1 AND type = 'customer') AS has_customer,
+       EXISTS (SELECT 1 FROM invoices WHERE company_id = $1 AND deleted_at IS NULL
+                 AND invoice_type <> 'quotation') AS has_invoice,
+       (SELECT COUNT(*) FROM users WHERE company_id = $1 AND is_active) AS user_count`,
+    [companyId],
+  );
+  const cfg = (row.print_config ?? {}) as Record<string, unknown>;
+  const filled = (v: unknown) => typeof v === "string" && v.trim().length > 0;
+  res.json({
+    details: filled(cfg.addressLine) && filled(cfg.contact),
+    logo: !!row.has_logo || filled(cfg.billLogo),
+    product: !!row.has_product,
+    customer: !!row.has_customer,
+    invoice: !!row.has_invoice,
+    staff: Number(row.user_count ?? 0) > 1,
+  });
+});
+
 export default router;
