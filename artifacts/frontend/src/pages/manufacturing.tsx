@@ -82,6 +82,7 @@ import {
   BarChart3,
   ClipboardList,
   Warehouse,
+  Info,
 } from "lucide-react";
 import { GodownsTab } from "@/components/godowns-tab";
 import { BomDialog } from "@/components/bom-dialog";
@@ -99,6 +100,53 @@ const SECTIONS = [
 ] as const;
 type SectionKey = (typeof SECTIONS)[number]["key"];
 
+// The "i" next to the Manufacturing heading: the whole flow in plain steps,
+// from setting up a BOM to finished goods reaching Store stock.
+const GUIDE_STEPS: { title: string; text: string }[] = [
+  { title: "Make a BOM (recipe) first", text: "Open Workload and press Add BOM on a finished product. Enter the raw materials and how much of each one batch uses, and how many pieces one batch makes. Every other step works from this recipe." },
+  { title: "Job Cards: plan the day", text: "Each product with a BOM has a job card. Set how much to make today and which worker makes it. The card shows the raw material the plan needs against your stock. Press Made when goods are ready: raw material is used and the finished qty goes into stock." },
+  { title: "Workload: see what to make", text: "Lists the products whose stock is below their minimum. Each one moves Pending → Processing → Done. Start work, then mark it done with the qty actually made." },
+  { title: "Assemble Item: make the goods", text: "Pick the BOM, the number of batches and the worker. Raw materials are taken out of stock and the finished product is added to stock at once, ready to sell. A shortage is shown as a warning but does not stop you; that raw material goes negative until you buy more." },
+  { title: "Godown: stock kept elsewhere", text: "See your godowns and what is in each. Send goods to a godown or bring them back with an In / Out transfer; your total stock stays the same. Billing and purchases use the main store." },
+  { title: "Report: check what was made", text: "Completed assembly runs in any date range: which product, how much, by whom and when." },
+];
+
+function ManufacturingGuide({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto" data-testid="dialog-manufacturing-guide">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Factory className="h-5 w-5 text-primary" />How Manufacturing works
+          </DialogTitle>
+          <DialogDescription>
+            Raw material → BOM → Assemble / Made → finished stock. Follow these steps in order.
+          </DialogDescription>
+        </DialogHeader>
+        <ol className="space-y-3">
+          {GUIDE_STEPS.map((step, i) => (
+            <li key={step.title} className="flex gap-3">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
+                {i + 1}
+              </span>
+              <div className="min-w-0">
+                <div className="text-sm font-semibold leading-tight">{step.title}</div>
+                <p className="mt-0.5 text-sm text-muted-foreground leading-snug">{step.text}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+        <div className="rounded-md border bg-muted/40 p-3 text-xs text-muted-foreground leading-snug">
+          Tip: each card below also has a small "i" in its corner that explains just that screen.
+        </div>
+        <DialogFooter>
+          <Button className="w-full sm:w-auto" onClick={() => onOpenChange(false)}>Got it</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export default function Manufacturing() {
   const [, setLocation] = useLocation();
   const section = new URLSearchParams(useSearch()).get("s");
@@ -107,6 +155,7 @@ export default function Manufacturing() {
   // specific BOM pre-selected.
   const [pendingAssembleBomId, setPendingAssembleBomId] = useState<string>("");
   const fromCards = React.useRef(false);
+  const [guideOpen, setGuideOpen] = useState(false);
 
   const openSection = (key: SectionKey) => {
     fromCards.current = true;
@@ -127,12 +176,26 @@ export default function Manufacturing() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight">Manufacturing</h1>
+        <div className="flex items-center gap-2">
+          <h1 className="text-3xl font-bold tracking-tight">Manufacturing</h1>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8 rounded-full text-primary hover:bg-primary/10"
+            onClick={() => setGuideOpen(true)}
+            aria-label="How Manufacturing works"
+            title="How Manufacturing works"
+            data-testid="button-manufacturing-info"
+          >
+            <Info className="h-5 w-5" />
+          </Button>
+        </div>
         <p className="text-muted-foreground mt-2">
           Check what needs to be produced and assemble finished products from
           raw materials.
         </p>
       </div>
+      <ManufacturingGuide open={guideOpen} onOpenChange={setGuideOpen} />
 
       {!current && (
         <div className="grid gap-3 sm:grid-cols-2 print:hidden">
