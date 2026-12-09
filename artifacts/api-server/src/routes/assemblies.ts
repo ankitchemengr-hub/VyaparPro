@@ -7,14 +7,14 @@ import { roleAllowed } from "../lib/role-guard";
 // Manufacturing → Assemble Item → Assembly History. Every Assemble Item run
 // is a workload_cards row (status 'done', order_type 'production') with its
 // raw-material stock_movements (type manufacturing_consume, reference_type
-// 'workload', reference_id = card id); the output went to Ready Material.
+// 'workload', reference_id = card id); the output went into stock.
 // Auto-manufacture rows share that shape but carry worker_name "Auto — …",
 // so they are left out here.
 //
 // Editing a run's quantity scales what it took: each raw material it
 // consumed is consumed further (or given back) in the same proportion, and
-// the change in output goes to the product's Ready Material line — the same
-// place the original output went. Deleting is an edit to zero plus removing
+// the change in output goes into the product's stock — the same place the
+// output went (older runs went to Ready Material, which was moved to stock). Deleting is an edit to zero plus removing
 // the run.
 
 const router: IRouter = Router();
@@ -96,7 +96,7 @@ async function loadRun(client: any, companyId: number, id: number) {
 }
 
 // Change a run's output from oldQty to newQty: raw materials scale by the same
-// factor, the output difference lands on the product's Ready Material line.
+// factor, the output difference goes into (or out of) the product's stock.
 async function rescaleRun(client: any, companyId: number, run: any, newQty: number, newBatches: number | null, userId: number, note: string) {
   const oldQty = Number(run.target_qty);
   const delta = newQty - oldQty;
@@ -123,34 +123,16 @@ async function rescaleRun(client: any, companyId: number, run: any, newQty: numb
     );
   }
 
-  const batchDelta = newBatches != null && run.batches != null ? newBatches - Number(run.batches) : 0;
-  const { rows: ready } = await client.query(
-    `SELECT id, qty, batches FROM ready_material_batches
-      WHERE company_id = $1 AND product_id = $2 AND status = 'ready'
-      ORDER BY created_at ASC LIMIT 1 FOR UPDATE`,
-    [companyId, run.product_id],
+  void newBatches;
+  await client.query(
+    `INSERT INTO stock_movements (company_id, product_id, type, quantity, reason, reference_id, reference_type, user_id)
+     VALUES ($1, $2, 'inward', $3, $4, $5, 'workload', $6)`,
+    [companyId, run.product_id, delta, note, run.id, userId],
   );
-  if (ready[0]) {
-    const merged = Number(ready[0].qty) + delta;
-    await client.query(
-      `UPDATE ready_material_batches
-          SET qty = $1, batches = GREATEST(batches + $2, 0), adjustment_reason = $3, updated_at = NOW()
-        WHERE id = $4`,
-      [merged, batchDelta, note, ready[0].id],
-    );
-  } else {
-    const { rows: [p] } = await client.query(
-      `SELECT name, unit FROM products WHERE id = $1 AND company_id = $2`,
-      [run.product_id, companyId],
-    );
-    await client.query(
-      `INSERT INTO ready_material_batches
-         (company_id, bom_id, product_id, product_name, unit, qty, batches, worker_id, worker_name, workload_card_id, created_by_user_id, adjustment_reason)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
-      [companyId, run.bom_id ?? null, run.product_id, p?.name ?? "", p?.unit ?? "QTY", delta, Math.max(batchDelta, 0),
-       run.worker_id ?? null, run.worker_name ?? "", run.id, userId, note],
-    );
-  }
+  await client.query(
+    `UPDATE products SET current_stock = current_stock + $1 WHERE id = $2 AND company_id = $3`,
+    [delta, run.product_id, companyId],
+  );
 }
 
 async function inTxn(res: Response, label: string, fn: (client: any) => Promise<boolean>): Promise<void> {
@@ -253,7 +235,7 @@ router.patch("/manufacturing/assemblies/:id", async (req, res): Promise<void> =>
 });
 
 // DELETE /manufacturing/assemblies/:id — admin only. Gives the raw materials
-// back and takes the output off Ready Material, then removes the run.
+// back and takes the output off stock, then removes the run.
 router.delete("/manufacturing/assemblies/:id", async (req, res): Promise<void> => {
   if (!isAdmin(req)) {
     res.status(403).json({ error: "Only an admin can delete an assembly" });

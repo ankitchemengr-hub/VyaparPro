@@ -102,7 +102,7 @@ test("every BOM product has a job card; a plan shows the material it needs", asy
   assert.equal(base.short, 50, "only 100 L in stock");
 });
 
-test("a ready entry is an Assemble run: material consumed, output on Ready Material", async () => {
+test("a made entry is an Assemble run: material consumed, output straight into stock", async () => {
   assert.equal((await call("accountant", "POST", `/manufacturing/job-cards/${ids.fin}/ready`, { qty: 4, workerId: ids.ram })).status, 403);
   assert.equal((await call("admin", "POST", `/manufacturing/job-cards/${ids.fin}/ready`, { qty: 4 })).status, 400, "worker needed");
 
@@ -113,7 +113,8 @@ test("a ready entry is an Assemble run: material consumed, output on Ready Mater
   const c = await card("admin");
   assert.equal(c.madeQty, 4);
   assert.equal(c.made.length, 1);
-  assert.equal(c.readyQty, 4, "waiting on Ready Material");
+  assert.equal(c.readyQty, 0, "no Ready Material any more");
+  assert.equal(await stock(ids.fin), 4, "made → in stock");
 
   const hist = await call("admin", "GET", `/manufacturing/assemblies?from=${todayIst()}&to=${todayIst()}`);
   assert.equal(hist.status, 200, JSON.stringify(hist.body).slice(0, 200));

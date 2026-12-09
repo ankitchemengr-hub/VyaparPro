@@ -38,6 +38,7 @@ export function GodownsTab() {
   const qc = useQueryClient();
   const { hasRole } = useAuth();
   const canEdit = hasRole(["admin"]);
+  const canTransfer = hasRole(["admin", "manufacturing"]);
   const [search, setSearch] = useState("");
   const [onlyAway, setOnlyAway] = useState(true);
   const [editing, setEditing] = useState<Partial<Godown> | null>(null);
@@ -77,10 +78,10 @@ export function GodownsTab() {
     <div className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-muted-foreground">Billing and purchases use the main store. Move stock to a godown and back with a transfer — the total doesn't change.</p>
-        {canEdit && (
+        {(canEdit || canTransfer) && (
           <div className="flex gap-2 shrink-0">
-            <Button variant="outline" onClick={() => setEditing({ name: "", address: "" })} data-testid="button-add-godown"><Plus className="h-4 w-4 mr-1" />Godown</Button>
-            <Button onClick={() => setTransferring(true)} disabled={!active.length} data-testid="button-transfer-stock"><ArrowRightLeft className="h-4 w-4 mr-1" />Transfer</Button>
+            {canEdit && <Button variant="outline" onClick={() => setEditing({ name: "", address: "" })} data-testid="button-add-godown"><Plus className="h-4 w-4 mr-1" />Godown</Button>}
+            {canTransfer && <Button onClick={() => setTransferring(true)} disabled={!active.length} data-testid="button-transfer-stock"><ArrowRightLeft className="h-4 w-4 mr-1" />Transfer</Button>}
           </div>
         )}
       </div>

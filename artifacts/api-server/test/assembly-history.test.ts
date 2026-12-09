@@ -1,6 +1,6 @@
 // Manufacturing → Assemble Item → Assembly History: list by date with liters,
 // filters, admin edit (batches / qty / date / worker) and delete, keeping raw
-// material stock and Ready Material in step. Needs TEST_DATABASE_URL.
+// material stock and the finished product's stock in step. Needs TEST_DATABASE_URL.
 
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
@@ -46,9 +46,8 @@ async function call(who: string, method: string, p: string, body?: unknown) {
   return { status: res.status, body: json };
 }
 const stock = async (id: number) => Number((await pool.query(`SELECT current_stock FROM products WHERE id = $1`, [id])).rows[0].current_stock);
-const ready = async () => Number((await pool.query(
-  `SELECT COALESCE(SUM(qty), 0) AS q FROM ready_material_batches WHERE company_id = $1 AND product_id = $2 AND status = 'ready'`, [A, ids.oil],
-)).rows[0].q);
+// The output goes straight into the finished product's stock.
+const ready = async () => stock(ids.oil);
 const istToday = () => new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
 const istDaysAgo = (n: number) => new Date(Date.now() + 5.5 * 3600 * 1000 - n * 86400 * 1000).toISOString().slice(0, 10);
 

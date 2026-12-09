@@ -958,6 +958,35 @@ async function applySchemaPatches(client: pg.Client): Promise<void> {
     )`,
     `CREATE INDEX IF NOT EXISTS product_batches_company_idx ON product_batches(company_id, product_id)`,
     `CREATE UNIQUE INDEX IF NOT EXISTS product_batches_purchase_item_unique ON product_batches(company_id, purchase_item_id) WHERE purchase_item_id IS NOT NULL`,
+    // Ready Material is closed: Assemble now puts the output straight into
+    // stock. Whatever was still waiting there (made, not yet dispatched)
+    // goes into stock once; a negative "deficit" line (stock was already
+    // credited before the run was entered) is just closed. Runs on every
+    // boot but only finds lines still marked 'ready'.
+    `DO $$
+    BEGIN
+      IF to_regclass('public.ready_material_batches') IS NOT NULL THEN
+        WITH moved AS (
+          UPDATE ready_material_batches
+             SET status = 'dispatched', dispatched_at = NOW(), updated_at = NOW(),
+                 adjustment_reason = COALESCE(adjustment_reason || ' · ', '') || 'Ready Material closed — moved to stock'
+           WHERE status = 'ready'
+          RETURNING company_id, product_id, qty, created_by_user_id
+        ), pos AS (
+          SELECT m.company_id, m.product_id, SUM(m.qty) AS qty, MIN(m.created_by_user_id) AS uid
+            FROM moved m JOIN products p ON p.id = m.product_id AND p.company_id = m.company_id
+           WHERE m.qty > 0
+           GROUP BY m.company_id, m.product_id
+        ), mv AS (
+          INSERT INTO stock_movements (company_id, product_id, type, quantity, reason, reference_type, user_id)
+          SELECT company_id, product_id, 'inward', qty, 'Ready Material closed — moved to stock', 'ready_closed', COALESCE(uid, 0)
+            FROM pos
+          RETURNING 1
+        )
+        UPDATE products p SET current_stock = p.current_stock + pos.qty
+          FROM pos WHERE p.id = pos.product_id AND p.company_id = pos.company_id;
+      END IF;
+    END $$`,
   ];
 
   for (const sql of patches) {

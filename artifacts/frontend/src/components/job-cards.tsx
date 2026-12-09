@@ -15,9 +15,9 @@ import { ImageAdjustDialog } from "@/components/image-adjust-dialog";
 
 // Manufacturing → Job Cards: one card per product that has a BOM. For the
 // chosen day a card shows the plan (how much to make), the raw material that
-// plan needs against stock, and what is ready. "Mark ready" is a real Assemble
-// run (routes/job-cards.ts): raw material is used, the qty goes to Ready
-// Material and shows in Assembly History.
+// plan needs against stock, and what is made. "Made" is a real Assemble
+// run (routes/job-cards.ts): raw material is used, the qty goes straight into
+// stock and shows in Assembly History.
 
 type Material = { productId: number; name: string; unit: string; perUnit: number; need: number; stock: number; short: number; madeHere?: boolean };
 type Made = { id: number; qty: number; batches: number | null; workerName: string | null; at: string };
@@ -114,7 +114,7 @@ function MakeDetails({ c }: { c: JobCard }) {
           {rounded && <> (extra {fmt(d.makeQty - d.needQty)} {u} goes to stock)</>}
         </div>
       )}
-      <div className="text-muted-foreground">Stock now {fmt(c.stock)} {u} · Ready Material {fmt(c.readyQty)} {u}</div>
+      <div className="text-muted-foreground">Stock now {fmt(c.stock)} {u}</div>
     </div>
   );
 }
@@ -377,7 +377,7 @@ export function JobCards() {
                     <div className="flex items-baseline justify-between text-sm">
                       <span>Plan <b>{fmt(target)}</b> {c.unit}{vol(c, target)}</span>
                       <span className={done ? "text-green-700 font-semibold" : "text-muted-foreground"} data-testid={`jobcard-made-${c.productId}`}>
-                        {fmt(c.madeQty)} ready
+                        {fmt(c.madeQty)} made
                       </span>
                     </div>
                     <div className="h-2 rounded-full bg-muted overflow-hidden">
@@ -461,14 +461,14 @@ function JobCardDialog({ card, date, canEdit, onClose }: { card: JobCard | null;
 
   const markReady = async () => {
     const q = Number(readyQty);
-    if (!(q > 0)) { toast({ title: "Enter the quantity that is ready", variant: "destructive" }); return; }
+    if (!(q > 0)) { toast({ title: "Enter the quantity made", variant: "destructive" }); return; }
     if (!readyWorker) { toast({ title: "Pick the worker who made it", variant: "destructive" }); return; }
     setBusy("ready");
     try {
       await send(`/api/manufacturing/job-cards/${card.productId}/ready`, "POST", { qty: q, workerId: Number(readyWorker), date });
       await refresh();
       setReadyQty("");
-      toast({ title: `${fmt(q)} ${card.unit} ready`, description: "Raw material used; the qty is on Ready Material." });
+      toast({ title: `${fmt(q)} ${card.unit} added to stock`, description: "Raw material used; the qty is in Inventory." });
     } catch (e: any) {
       toast({ title: "Could not save", description: e?.message, variant: "destructive" });
     } finally {
@@ -614,10 +614,10 @@ function JobCardDialog({ card, date, canEdit, onClose }: { card: JobCard | null;
             {card.plan?.note && !canEdit && <p className="text-xs text-muted-foreground">{card.plan.note}</p>}
           </section>
 
-          {/* Ready */}
+          {/* Made */}
           <section className="space-y-2">
             <h3 className="text-sm font-semibold flex items-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4 text-green-600" />Ready: {fmt(card.madeQty)} {card.unit}{vol(card, card.madeQty)}
+              <CheckCircle2 className="w-4 h-4 text-green-600" />Made: {fmt(card.madeQty)} {card.unit}{vol(card, card.madeQty)}
               {card.plan && <span className="font-normal text-muted-foreground">of {fmt(target0)}{left > 0 ? ` · ${fmt(left)} to go` : " · done"}</span>}
             </h3>
             {card.made.length > 0 && (
@@ -636,7 +636,7 @@ function JobCardDialog({ card, date, canEdit, onClose }: { card: JobCard | null;
               <div className="rounded-md border bg-muted/30 p-2 space-y-2">
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <Label className="text-xs">Qty ready ({card.unit})</Label>
+                    <Label className="text-xs">Qty made ({card.unit})</Label>
                     <Input type="number" min="0" step="any" value={readyQty} onChange={(e) => setReadyQty(e.target.value)} placeholder={left > 0 ? fmt(left) : "0"} data-testid="input-jobcard-ready-qty" />
                   </div>
                   <div>
@@ -651,9 +651,9 @@ function JobCardDialog({ card, date, canEdit, onClose }: { card: JobCard | null;
                 </div>
                 <Button className="w-full" onClick={markReady} disabled={busy !== null} data-testid="button-jobcard-mark-ready">
                   {busy === "ready" ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <PackagePlus className="w-4 h-4 mr-1" />}
-                  Mark ready
+                  Made — add to stock
                 </Button>
-                <p className="text-[11px] text-muted-foreground">Raw material is used now and the qty goes to Ready Material (dispatch it to stock from there).</p>
+                <p className="text-[11px] text-muted-foreground">Raw material is used now and the qty goes straight into stock. To keep it in a godown, use Manufacturing → Godown → Transfer.</p>
               </div>
             )}
           </section>

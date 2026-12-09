@@ -24,7 +24,7 @@ const INFO: Record<string, PageInfo> = {
   "/accounts": { title: "Accounts", text: "Your cash, UPI and bank accounts with their balances. Every payment you deposit is counted in one of these." },
   "/rewards": { title: "Rewards", text: "Volume reward schemes for customers (buy X litres, get a reward) and each customer's progress; mark a reward given." },
   "/material-received": { title: "Production Received", text: "Goods that came in from manufacturing (not a purchase): stock goes up and raw materials are reduced as per the BOM." },
-  "/manufacturing": { title: "Manufacturing", text: "Workload (low-stock items to make), Assemble Item from its BOM, Ready Material to dispatch, Material Transfer slips and the production Report." },
+  "/manufacturing": { title: "Manufacturing", text: "Job Cards, Workload (low-stock items to make), Assemble Item from its BOM (the output goes straight into stock), Godown in / out and the production Report." },
   "/bom": { title: "Bill of Materials", text: "The recipe of each product you make: which raw materials and how much go into one batch. Assembly uses it to reduce raw material stock." },
   "/auto-manufacture": { title: "Auto Manufacturing", text: "Products you make never go into negative stock on sale — the shortfall is assembled from the BOM automatically. Also fixes products already negative." },
   "/purchases": { title: "Purchases", text: "New Purchase: enter a supplier's bill (items, GST, payment) — stock goes up. Purchase History: every purchase bill with dues; view, edit, print or export." },

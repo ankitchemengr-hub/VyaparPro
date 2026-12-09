@@ -81,7 +81,9 @@ import {
   ChevronRight,
   BarChart3,
   ClipboardList,
+  Warehouse,
 } from "lucide-react";
+import { GodownsTab } from "@/components/godowns-tab";
 import { BomDialog } from "@/components/bom-dialog";
 import { InfoTip } from "@/components/info-tip";
 import { JobCards } from "@/components/job-cards";
@@ -89,11 +91,10 @@ import { JobCards } from "@/components/job-cards";
 // Five cards first; a card opens its screen (?s=workload, ?s=assemble, …) and
 // Back returns to the cards (phone back works too).
 const SECTIONS = [
-  { key: "jobcards", icon: ClipboardList, title: "Job Cards", description: "Each product's job card — the day's plan, material it needs, qty ready" },
+  { key: "jobcards", icon: ClipboardList, title: "Job Cards", description: "Each product's job card — the day's plan, material it needs, qty made" },
   { key: "workload", icon: ListChecks, title: "Workload", description: "Low-stock items to produce — Pending, Processing, Done" },
   { key: "assemble", icon: Wrench, title: "Assemble Item", description: "Make a finished product from its BOM's raw materials" },
-  { key: "ready", icon: PackageCheck, title: "Ready Material", description: "Assembled batches waiting — dispatch them to stock or adjust the qty" },
-  { key: "transfer", icon: ArrowLeftRight, title: "Material Transfer", description: "Material sent to or from the Store, slip-wise" },
+  { key: "godown", icon: Warehouse, title: "Godown", description: "Godown list, what is in each, and goods sent to / brought back from a godown (in / out)" },
   { key: "report", icon: BarChart3, title: "Report", description: "Completed assembly runs in a date range" },
 ] as const;
 type SectionKey = (typeof SECTIONS)[number]["key"];
@@ -172,8 +173,7 @@ export default function Manufacturing() {
               onConsumeInitialBomId={() => setPendingAssembleBomId("")}
             />
           )}
-          {current.key === "ready" && <ReadyMaterialTab />}
-          {current.key === "transfer" && <MaterialTransferTab />}
+          {current.key === "godown" && <GodownsTab />}
           {current.key === "report" && <ReportTab />}
           {current.key === "jobcards" && <JobCards />}
         </>
@@ -1300,8 +1300,7 @@ function AssembleTab({
     try {
       // Single atomic call — server runs the entire recipe (debit raw, write
       // movements, create the done workload card) in one SERIALIZABLE
-      // transaction, staging the finished output as a Ready Material batch
-      // instead of crediting stock directly — that happens on dispatch.
+      // transaction and adds the finished output straight to stock.
       await assembleItem.mutateAsync({
         data: { bomId: selectedBom.id, batches: batchCount, workerId: Number(workerId) },
       });
@@ -1316,7 +1315,7 @@ function AssembleTab({
 
       toast({
         title: "Assembly complete",
-        description: `${outputUnits} ${selectedBom.finishedProductName} staged in Ready Material. Raw materials were debited.`,
+        description: `${outputUnits} ${selectedBom.finishedProductName} added to stock. Raw materials were debited.`,
       });
       setBatches("1");
       setWorkerId("");

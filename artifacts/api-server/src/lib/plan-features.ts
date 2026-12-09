@@ -143,7 +143,9 @@ export async function planGate(req: Request, res: Response, next: NextFunction):
       return;
     }
     const feature = featureForPath(req.path);
-    if (feature && !plan.features.includes(feature)) {
+    // Godowns also come with Manufacturing (made goods moved in / out).
+    const godownViaMfg = feature === "books_audit" && /^\/godowns(\/|\?|$)/.test(req.path) && plan.features.includes("manufacturing");
+    if (feature && !plan.features.includes(feature) && !godownViaMfg) {
       res.status(403).json({ error: `This feature is not in your ${plan.planName} plan.`, code: "PLAN_FEATURE", feature });
       return;
     }

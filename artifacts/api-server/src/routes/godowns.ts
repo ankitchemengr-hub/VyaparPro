@@ -11,15 +11,17 @@ import { todayIst } from "../lib/books";
 // total, so nothing else in the app has to know about godowns.
 const router: IRouter = Router();
 
-const READ_ROLES = new Set(["admin", "accountant", "super_admin"]);
+const READ_ROLES = new Set(["admin", "accountant", "super_admin", "manufacturing"]);
 const WRITE_ROLES = new Set(["admin", "super_admin"]);
+// Made goods go into stock; the factory moves them to / from a godown.
+const TRANSFER_ROLES = new Set(["admin", "super_admin", "manufacturing"]);
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 class GodownError extends Error {}
 
 function allowed(req: any, res: any, roles: Set<string>): boolean {
   if (!roles.has(req.session?.role)) {
-    res.status(403).json({ error: roles === WRITE_ROLES ? "Only admin can do this" : "Forbidden" });
+    res.status(403).json({ error: roles === READ_ROLES ? "Forbidden" : "Only admin can do this" });
     return false;
   }
   return true;
@@ -153,7 +155,7 @@ router.get("/godowns/transfers", async (req, res): Promise<void> => {
 
 // POST /godowns/transfer { fromGodownId (0 = main), toGodownId (0 = main), date, note, items: [{ productId, qty }] }
 router.post("/godowns/transfer", async (req, res): Promise<void> => {
-  if (!allowed(req, res, WRITE_ROLES)) return;
+  if (!allowed(req, res, TRANSFER_ROLES)) return;
   const companyId = getCompanyId(req);
   const fromId = Number(req.body?.fromGodownId) || 0;
   const toId = Number(req.body?.toGodownId) || 0;

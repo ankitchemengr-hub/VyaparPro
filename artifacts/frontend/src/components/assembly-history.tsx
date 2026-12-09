@@ -2,7 +2,7 @@
 // grouped by date with the day's liters, filtered by date / product / worker.
 // An admin can edit a run (batches or quantity, date, worker) or delete it;
 // raw materials change in the same proportion and the difference in output
-// goes to Ready Material (api-server routes/assemblies.ts).
+// goes into stock (api-server routes/assemblies.ts).
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -303,7 +303,7 @@ function EditAssemblyDialog({ run, workers, onClose, onSaved }: {
         </DialogHeader>
         {confirmDelete ? (
           <div className="space-y-3 text-sm">
-            <p>Delete this assembly? The raw materials it used go back to stock and {num(run.qty)} {run.unit} is taken off Ready Material.</p>
+            <p>Delete this assembly? The raw materials it used go back to stock and {num(run.qty)} {run.unit} is taken off stock.</p>
             <DialogFooter>
               <Button variant="outline" onClick={() => setConfirmDelete(false)} disabled={!!busy}>Cancel</Button>
               <Button variant="destructive" onClick={remove} disabled={!!busy} data-testid="button-confirm-delete-assembly">
@@ -336,7 +336,7 @@ function EditAssemblyDialog({ run, workers, onClose, onSaved }: {
               <div className="rounded-md border bg-muted/40 p-2 text-xs">
                 New output <span className="font-semibold">{num(Math.round(newQty * 1000) / 1000)} {run.unit}</span>
                 {" "}({newQty > run.qty ? "+" : ""}{num(Math.round((newQty - run.qty) * 1000) / 1000)}). Raw materials change in the same
-                proportion; the difference goes to <Badge variant="secondary" className="text-[10px] px-1 py-0">Ready Material</Badge>.
+                proportion; the difference goes into <Badge variant="secondary" className="text-[10px] px-1 py-0">Stock</Badge>.
               </div>
             )}
             <DialogFooter className="gap-2 sm:justify-between">
