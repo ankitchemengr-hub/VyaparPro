@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ArrowRight, Camera, CheckCircle2, Printer, Share2, ClipboardList, ImageIcon, Loader2, PackagePlus, Search, Target, X } from "lucide-react";
+import { ArrowRight, Camera, CheckCircle2, ChevronDown, Info, Printer, Share2, ClipboardList, ImageIcon, Loader2, PackagePlus, Search, Target, X } from "lucide-react";
 import { ImageAdjustDialog } from "@/components/image-adjust-dialog";
 
 // Manufacturing → Job Cards: one card per product that has a BOM. For the
@@ -61,17 +61,76 @@ function flowLines(c: JobCard): { qty: number; steps: string[] }[] {
   return out;
 }
 
-function FlowLine({ c, qty, steps }: { c: JobCard; qty: number; steps: string[] }) {
+// "Details": why this has to be made and for whom — each customer order
+// (ordered, what stock covers, what is left to make), each bigger product it
+// goes into, and the shop's minimum stock; then the batch rounding.
+function MakeDetails({ c }: { c: JobCard }) {
+  const d = c.demand;
+  const u = c.unit;
+  const rows: { who: string; why: string; qty: number }[] = [];
+  for (const o of d.orders) {
+    rows.push({
+      who: `Order ${o.orderNo} · ${o.customerName}`,
+      why: o.covered > 0
+        ? `Ordered ${fmt(o.qty)} ${u}, stock gives ${fmt(o.covered)}, so make the rest`
+        : `Ordered ${fmt(o.qty)} ${u}, nothing in stock for it`,
+      qty: o.short,
+    });
+  }
+  for (const x of d.parts) {
+    rows.push({
+      who: x.orderNo ? `Order ${x.orderNo} · ${x.customerName}` : "Shop stock",
+      why: `Needed to make ${x.forName}${x.orderNo ? " for this order" : " (its minimum stock)"}`,
+      qty: x.qty,
+    });
+  }
+  if (d.stockShort > 0) {
+    rows.push({
+      who: "Shop stock",
+      why: `Left after orders ${fmt(d.available)} ${u}, minimum ${fmt(c.minStock ?? 0)} ${u}`,
+      qty: d.stockShort,
+    });
+  }
+  const rounded = c.bomOutput > 1 && d.makeQty > d.needQty;
   return (
-    <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5 text-xs">
-      <span className="font-semibold">{fmt(qty)} {c.unit}</span>
-      {steps.map((st, i) => (
-        <span key={i} className="inline-flex items-center gap-1">
-          <ArrowRight className="w-3 h-3 text-primary shrink-0" />
-          <span>{st}</span>
-        </span>
-      ))}
+    <div className="space-y-2 text-xs" data-testid={`jobcard-details-${c.productId}`}>
+      {rows.length > 0 && (
+        <div className="rounded-md border divide-y bg-background">
+          {rows.map((r, i) => (
+            <div key={i} className="flex items-start justify-between gap-2 px-2 py-1.5">
+              <div className="min-w-0">
+                <div className="font-semibold text-foreground break-words">{r.who}</div>
+                <div className="text-muted-foreground">{r.why}</div>
+              </div>
+              <span className="shrink-0 font-semibold tabular-nums text-orange-800 dark:text-orange-300">{fmt(r.qty)} {u}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      {d.needQty > 0 && (
+        <div className="text-muted-foreground">
+          Need {fmt(d.needQty)} {u}
+          {c.bomOutput > 1 && <> · 1 batch makes {fmt(c.bomOutput)} {u} → {d.batches} batch{d.batches > 1 ? "es" : ""} = {fmt(d.makeQty)} {u}</>}
+          {rounded && <> (extra {fmt(d.makeQty - d.needQty)} {u} goes to stock)</>}
+        </div>
+      )}
+      <div className="text-muted-foreground">Stock now {fmt(c.stock)} {u} · Ready Material {fmt(c.readyQty)} {u}</div>
     </div>
+  );
+}
+
+function DetailsToggle({ open, onToggle, testId }: { open: boolean; onToggle: () => void; testId: string }) {
+  return (
+    <button
+      type="button"
+      onClick={(e) => { e.stopPropagation(); onToggle(); }}
+      className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium text-primary hover:bg-primary/10"
+      aria-expanded={open}
+      data-testid={testId}
+    >
+      <Info className="w-3.5 h-3.5" />Details
+      <ChevronDown className={`w-3.5 h-3.5 transition-transform ${open ? "rotate-180" : ""}`} />
+    </button>
   );
 }
 
@@ -144,6 +203,13 @@ export function JobCards() {
   const [search, setSearch] = useState("");
   const [showAll, setShowAll] = useState(false);
   const [openId, setOpenId] = useState<number | null>(null);
+  // Cards whose Details are open.
+  const [detailsOpen, setDetailsOpen] = useState<Set<number>>(new Set());
+  const toggleDetails = (id: number) => setDetailsOpen((prev) => {
+    const next = new Set(prev);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
 
   const { data, isLoading, isError } = useQuery<{ date: string; cards: JobCard[]; queue: QueueJob[] }>({
     queryKey: ["/api/manufacturing/job-cards", date],
@@ -254,11 +320,13 @@ export function JobCards() {
             const pct = target > 0 ? Math.min(100, Math.round((c.madeQty / target) * 100)) : 0;
             const done = target > 0 && c.madeQty >= target;
             return (
-              <button
+              <div
                 key={c.productId}
-                type="button"
+                role="button"
+                tabIndex={0}
                 onClick={() => setOpenId(c.productId)}
-                className="text-left rounded-lg border bg-card hover:border-primary/50 hover:bg-accent/40 transition-colors p-3 space-y-2"
+                onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); setOpenId(c.productId); } }}
+                className="text-left rounded-lg border bg-card hover:border-primary/50 hover:bg-accent/40 transition-colors p-3 space-y-2 cursor-pointer"
                 data-testid={`jobcard-${c.productId}`}
               >
                 {c.jobNo && (
@@ -270,13 +338,14 @@ export function JobCards() {
                 <div className="flex items-start justify-between gap-2">
                   <span className="flex items-center gap-2.5 min-w-0">
                     {c.imageUrl ? (
-                      <img src={c.imageUrl} alt="" loading="lazy" className="h-12 w-12 shrink-0 rounded-md border object-cover bg-muted" data-testid={`jobcard-photo-${c.productId}`} />
+                      <img src={c.imageUrl} alt="" loading="lazy" className="h-16 w-16 shrink-0 rounded-md border object-cover bg-muted" data-testid={`jobcard-photo-${c.productId}`} />
                     ) : (
-                      <span className="h-12 w-12 shrink-0 rounded-md border bg-muted flex items-center justify-center text-muted-foreground">
-                        <ImageIcon className="w-5 h-5" />
+                      <span className="h-16 w-16 shrink-0 rounded-md border bg-muted flex items-center justify-center text-muted-foreground">
+                        <ImageIcon className="w-6 h-6" />
                       </span>
                     )}
-                    <span className="font-semibold leading-tight">
+                    <span className="min-w-0">
+                    <span className="block font-semibold leading-tight">
                       {seqOf.has(c.productId) && (
                         <span className="mr-1.5 inline-flex h-6 min-w-6 px-1 items-center justify-center rounded-full bg-primary text-primary-foreground text-xs font-bold align-middle" data-testid={`jobcard-seq-${c.productId}`}>
                           {seqOf.get(c.productId)}
@@ -284,22 +353,23 @@ export function JobCards() {
                       )}
                       {c.name}
                     </span>
+                    {c.demand.needQty > 0 && (
+                      <span className="block mt-1 text-base font-bold text-orange-800 dark:text-orange-300" data-testid={`jobcard-need-${c.productId}`}>
+                        Make {fmt(c.demand.makeQty || c.demand.needQty)} {c.unit}
+                        {c.bomOutput > 1 && <span className="font-normal text-xs text-muted-foreground"> · {c.demand.batches} batch{c.demand.batches > 1 ? "es" : ""}</span>}
+                      </span>
+                    )}
+                    </span>
                   </span>
                   <span className="flex gap-1 shrink-0">
                     {done && <Badge className="bg-green-600 hover:bg-green-600 text-white">Done</Badge>}
                     {c.lowStock && <Badge variant="destructive">Low stock</Badge>}
                   </span>
                 </div>
-                <div className="text-xs text-muted-foreground">
-                  Stock {fmt(c.stock)} {c.unit} · Ready Material {fmt(c.readyQty)}
-                </div>
-                {c.demand.needQty > 0 && (
-                  <div className="space-y-0.5 text-orange-800 dark:text-orange-300" data-testid={`jobcard-need-${c.productId}`}>
-                    <div className="text-sm font-semibold">
-                      Make {fmt(c.demand.makeQty || c.demand.needQty)} {c.unit}
-                      {c.bomOutput > 1 && <span className="font-normal text-xs text-muted-foreground"> · {c.demand.batches} batch{c.demand.batches > 1 ? "es" : ""}</span>}
-                    </div>
-                    {flowLines(c).map((l, i) => <FlowLine key={i} c={c} qty={l.qty} steps={l.steps} />)}
+                <DetailsToggle open={detailsOpen.has(c.productId)} onToggle={() => toggleDetails(c.productId)} testId={`button-jobcard-details-${c.productId}`} />
+                {detailsOpen.has(c.productId) && (
+                  <div onClick={(e) => e.stopPropagation()} className="cursor-default">
+                    <MakeDetails c={c} />
                   </div>
                 )}
                 {c.plan ? (
@@ -320,7 +390,7 @@ export function JobCards() {
                     No plan for this day{c.madeQty > 0 ? ` · ${fmt(c.madeQty)} ${c.unit} made` : ""}
                   </div>
                 )}
-              </button>
+              </div>
             );
           })}
         </div>
@@ -354,10 +424,12 @@ function JobCardDialog({ card, date, canEdit, onClose }: { card: JobCard | null;
   const [sharing, setSharing] = useState(false);
   const [adjustSrc, setAdjustSrc] = useState("");
   const [adjustOpen, setAdjustOpen] = useState(false);
+  const [showDetails, setShowDetails] = useState(false);
 
   const productId = card?.productId;
   useEffect(() => {
     if (!card) return;
+    setShowDetails(false);
     setTarget(card.plan ? String(card.plan.targetQty) : card.demand.makeQty > 0 ? String(card.demand.makeQty) : "");
     setPlanWorker(card.plan?.workerId ? String(card.plan.workerId) : "");
     setNote(card.plan?.note ?? "");
@@ -500,7 +572,8 @@ function JobCardDialog({ card, date, canEdit, onClose }: { card: JobCard | null;
                 Make {fmt(card.demand.makeQty || card.demand.needQty)} {card.unit}
                 {card.bomOutput > 1 && <span className="font-normal text-xs text-muted-foreground"> · {card.demand.batches} × {fmt(card.bomOutput)} batch</span>}
               </h3>
-              {flowLines(card).map((l, k) => <FlowLine key={k} c={card} qty={l.qty} steps={l.steps} />)}
+              <DetailsToggle open={showDetails} onToggle={() => setShowDetails((v) => !v)} testId="button-jobcard-dialog-details" />
+              {showDetails && <MakeDetails c={card} />}
             </section>
           )}
 
