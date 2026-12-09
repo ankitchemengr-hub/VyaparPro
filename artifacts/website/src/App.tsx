@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { AuthProvider } from "@/contexts/auth-context";
 import Home from "@/pages/home";
+import { WhatsAppButton } from "@/components/site/whatsapp-button";
 
 // Home loads with the page; every other page is fetched when first opened,
 // so the landing page stays light.
@@ -61,6 +62,7 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <Router />
+        <WhatsAppButton />
       </AuthProvider>
       <Toaster />
     </QueryClientProvider>
