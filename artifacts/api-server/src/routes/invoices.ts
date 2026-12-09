@@ -366,6 +366,7 @@ router.post("/invoices", async (req, res): Promise<void> => {
           name: productsTable.name,
           litersPerBox: productsTable.litersPerBox,
           purchasePrice: productsTable.purchasePrice,
+          hsnCode: productsTable.hsnCode,
         })
           .from(productsTable)
           .where(and(eq(productsTable.companyId, companyId), inArray(productsTable.id, productIds)))
@@ -529,7 +530,8 @@ router.post("/invoices", async (req, res): Promise<void> => {
           invRow.id,
           item.productId,
           productById.get(item.productId)?.name ?? "Unknown",
-          null,
+          // The item's HSN / SAC from Inventory, kept on the bill as it was.
+          productById.get(item.productId)?.hsnCode?.trim() || null,
           item.description ?? null,
           item.qty,
           item.qtyBoxes,
@@ -614,7 +616,7 @@ router.post("/invoices", async (req, res): Promise<void> => {
 
     // Fetch with items
     const [fullInv] = await db.select().from(invoicesTable).where(and(eq(invoicesTable.companyId, companyId), eq(invoicesTable.id, invRow.id)));
-    const items = await db.select().from(invoiceItemsTable).where(and(eq(invoiceItemsTable.companyId, companyId), eq(invoiceItemsTable.invoiceId, invRow.id)));
+    const items = await withProductHsn(companyId, await db.select().from(invoiceItemsTable).where(and(eq(invoiceItemsTable.companyId, companyId), eq(invoiceItemsTable.invoiceId, invRow.id))));
     const customerBalance = await getCustomerBalanceSnapshot(companyId, invRow.id, fullInv.customerId ?? null);
     const customerMobile = await getCustomerMobile(companyId, fullInv.customerId ?? null);
 
@@ -728,7 +730,7 @@ router.get("/invoices/:id", async (req, res): Promise<void> => {
     return;
   }
 
-  const items = await db.select().from(invoiceItemsTable).where(and(eq(invoiceItemsTable.companyId, companyId), eq(invoiceItemsTable.invoiceId, params.data.id)));
+  const items = await withProductHsn(companyId, await db.select().from(invoiceItemsTable).where(and(eq(invoiceItemsTable.companyId, companyId), eq(invoiceItemsTable.invoiceId, params.data.id))));
   let createdByName: string | null = null;
   if (inv.createdByUserId != null) {
     const [creator] = await db.select({ name: usersTable.name }).from(usersTable).where(eq(usersTable.id, inv.createdByUserId));
@@ -869,7 +871,7 @@ router.patch("/invoices/:id", async (req, res): Promise<void> => {
       .where(and(eq(invoicesTable.companyId, companyId), eq(invoicesTable.id, invoiceId)))
       .returning();
     if (!inv) { res.status(404).json({ error: "Invoice not found" }); return; }
-    const items = await db.select().from(invoiceItemsTable).where(and(eq(invoiceItemsTable.companyId, companyId), eq(invoiceItemsTable.invoiceId, inv.id)));
+    const items = await withProductHsn(companyId, await db.select().from(invoiceItemsTable).where(and(eq(invoiceItemsTable.companyId, companyId), eq(invoiceItemsTable.invoiceId, inv.id))));
     const customerBalance = await getCustomerBalanceSnapshot(companyId, inv.id, inv.customerId ?? null);
     const customerMobile = await getCustomerMobile(companyId, inv.customerId ?? null);
     res.json(formatInvoice(inv, items, null, customerBalance, customerMobile));
@@ -963,6 +965,7 @@ router.patch("/invoices/:id", async (req, res): Promise<void> => {
           name: productsTable.name,
           litersPerBox: productsTable.litersPerBox,
           purchasePrice: productsTable.purchasePrice,
+          hsnCode: productsTable.hsnCode,
         })
           .from(productsTable)
           .where(and(eq(productsTable.companyId, companyId), inArray(productsTable.id, productIds)))
@@ -1107,7 +1110,7 @@ router.patch("/invoices/:id", async (req, res): Promise<void> => {
       await client.query(
         `INSERT INTO invoice_items (company_id, invoice_id, product_id, product_name, hsn_code, description, qty, qty_boxes, total_liters, unit, rate, mrp, discount_pct, discount_amt, tax_pct, cess_pct, net_price, amount, cost_price, cost_gst_pct)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)`,
-        [companyId, invoiceId, item.productId, prodName, null, item.description ?? null, item.qty, item.qtyBoxesVal, item.totalLitersVal, item.unit, item.rate, item.mrp, item.discountPct, item.discountAmt, item.taxPct, item.cessPct, item.netPrice, item.amount, item.costPriceVal, item.costGstPctVal]
+        [companyId, invoiceId, item.productId, prodName, productById.get(item.productId)?.hsnCode?.trim() || null, item.description ?? null, item.qty, item.qtyBoxesVal, item.totalLitersVal, item.unit, item.rate, item.mrp, item.discountPct, item.discountAmt, item.taxPct, item.cessPct, item.netPrice, item.amount, item.costPriceVal, item.costGstPctVal]
       );
       if (!isQuotationEdit) {
         await autoManufactureForSale(client, {
@@ -1228,7 +1231,7 @@ router.patch("/invoices/:id", async (req, res): Promise<void> => {
     await client.query("COMMIT");
 
     const [fullInv] = await db.select().from(invoicesTable).where(and(eq(invoicesTable.companyId, companyId), eq(invoicesTable.id, invoiceId)));
-    const newItems = await db.select().from(invoiceItemsTable).where(and(eq(invoiceItemsTable.companyId, companyId), eq(invoiceItemsTable.invoiceId, invoiceId)));
+    const newItems = await withProductHsn(companyId, await db.select().from(invoiceItemsTable).where(and(eq(invoiceItemsTable.companyId, companyId), eq(invoiceItemsTable.invoiceId, invoiceId))));
     const customerBalance = await getCustomerBalanceSnapshot(companyId, invoiceId, fullInv.customerId ?? null);
     const customerMobile = await getCustomerMobile(companyId, fullInv.customerId ?? null);
     res.json(formatInvoice(fullInv, newItems, null, customerBalance, customerMobile));
@@ -1529,6 +1532,19 @@ async function loadQuotationLinks(
       convertedInvoiceNo: c?.invoiceNo ?? null,
     };
   };
+}
+
+// Bills saved before the HSN was copied onto each line have it empty — show
+// the item's HSN from Inventory instead (same rule as the GSTR-1 report).
+async function withProductHsn<T extends { productId: number | null; hsnCode: string | null }>(companyId: number, items: T[]): Promise<T[]> {
+  const missing = [...new Set(items.filter((i) => !i.hsnCode?.trim() && i.productId != null).map((i) => i.productId as number))];
+  if (missing.length === 0) return items;
+  const rows = await db
+    .select({ id: productsTable.id, hsnCode: productsTable.hsnCode })
+    .from(productsTable)
+    .where(and(eq(productsTable.companyId, companyId), inArray(productsTable.id, missing)));
+  const hsnById = new Map(rows.map((r) => [r.id, r.hsnCode?.trim() || null]));
+  return items.map((i) => (!i.hsnCode?.trim() && i.productId != null ? { ...i, hsnCode: hsnById.get(i.productId) ?? null } : i));
 }
 
 function formatInvoice(
