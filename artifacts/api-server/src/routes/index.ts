@@ -49,6 +49,7 @@ import nonGstCleanupRouter from "./non-gst-cleanup";
 import planOffersRouter from "./plan-offers";
 import myPlanRouter from "./my-plan";
 import seenRouter from "./seen";
+import demoRouter, { demoReadOnly } from "./demo";
 import { planGate } from "../lib/plan-features";
 import { requireAuth } from "../lib/tenant";
 import { restrictGstAccountant } from "../lib/gst-access";
@@ -57,6 +58,9 @@ const router: IRouter = Router();
 
 // Public routes (no session required).
 router.use(healthRouter);
+// Live demo login is read-only everywhere — before every router that writes.
+router.use(demoReadOnly);
+router.use(demoRouter);
 router.use(systemRouter);
 router.use(authRouter);
 // Read-only GST-only CA login: allowlist of GET endpoints, everything else 403.

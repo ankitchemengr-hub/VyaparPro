@@ -6,6 +6,7 @@ import { Redirect, useLocation } from "wouter";
 import { Menu, X, Search, Keyboard } from "lucide-react";
 import { NewActivityWatcher } from "../new-activity-watcher";
 import { MaintenanceBanner } from "../maintenance-banner";
+import { DemoBanner } from "../demo-banner";
 import { CommandPalette } from "../command-palette";
 import { ShortcutsHelpDialog } from "../shortcuts-help-dialog";
 import { InfoTip } from "../info-tip";
@@ -138,6 +139,7 @@ export function AppLayout({ children }: AppLayoutProps) {
           </div>
         </header>
         <MaintenanceBanner />
+        <DemoBanner />
 
         <main id="main-content" tabIndex={-1} className="flex-1 p-6 overflow-x-clip outline-none">
           {planBlocked ? (

@@ -9,6 +9,7 @@ import { AuthProvider } from "@/contexts/auth-context";
 import { AppLayout } from "@/components/layout/app-layout";
 import NotFound from "@/pages/not-found";
 import Login from "@/pages/login";
+import DemoStart from "@/pages/demo-start";
 import Dashboard from "@/pages/dashboard";
 import Catalog from "@/pages/catalog";
 import Billing from "@/pages/billing";
@@ -150,6 +151,7 @@ function Router() {
   return (
     <Switch>
       <Route path="/login" component={Login} />
+      <Route path="/demo" component={DemoStart} />
       <Route path="/*" component={ProtectedRoutes} />
     </Switch>
   );
