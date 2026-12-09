@@ -62,6 +62,33 @@ import { BillAge } from "@/components/bill-age";
 import { InfoTip } from "@/components/info-tip";
 import { PurchaseReturnSection } from "@/components/purchase-return";
 
+// Stock in hand for an item while buying it: red when out of stock or at/below
+// its low-stock level, green otherwise.
+function stockInfo(p: any): { text: string; low: boolean } {
+  const stock = Number(p?.currentStock) || 0;
+  const min = p?.minStockThreshold != null ? Number(p.minStockThreshold) : null;
+  return {
+    text: `${stock.toLocaleString("en-IN")} ${p?.unit ?? ""}`.trim(),
+    low: stock <= 0 || (min != null && stock <= min),
+  };
+}
+
+function StockBadge({ product, testId }: { product: any; testId?: string }) {
+  const { text, low } = stockInfo(product);
+  return (
+    <span
+      className={cn(
+        "ml-auto shrink-0 rounded px-1.5 py-0.5 text-xs font-semibold tabular-nums whitespace-nowrap",
+        low ? "bg-red-100 text-red-700 dark:bg-red-950/50 dark:text-red-300" : "bg-green-100 text-green-800 dark:bg-green-950/50 dark:text-green-300",
+      )}
+      title={`In stock: ${text}`}
+      data-testid={testId}
+    >
+      {text}
+    </span>
+  );
+}
+
 function ProductCombobox({
   products,
   value,
@@ -100,7 +127,18 @@ function ProductCombobox({
           <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-[280px] max-w-[calc(100vw-2rem)] p-0" align="start">
+      {selected && (
+        <div className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
+          In stock:
+          <span
+            className={cn("font-semibold tabular-nums", stockInfo(selected).low ? "text-red-600" : "text-green-700 dark:text-green-400")}
+            data-testid={testId ? `${testId}-stock` : undefined}
+          >
+            {stockInfo(selected).text}
+          </span>
+        </div>
+      )}
+      <PopoverContent className="w-[320px] max-w-[calc(100vw-2rem)] p-0" align="start">
         <Command shouldFilter={false}>
           <CommandInput placeholder="Search product…" value={query} onValueChange={setQuery} />
           <CommandList className="max-h-60">
@@ -119,9 +157,10 @@ function ProductCombobox({
                   }}
                 >
                   <Check
-                    className={cn("mr-2 h-4 w-4", value === p.id ? "opacity-100" : "opacity-0")}
+                    className={cn("mr-2 h-4 w-4 shrink-0", value === p.id ? "opacity-100" : "opacity-0")}
                   />
-                  {p.name}
+                  <span className="min-w-0 flex-1 truncate">{p.name}</span>
+                  <StockBadge product={p} testId={`purchase-pick-stock-${p.id}`} />
                 </CommandItem>
               ))}
             </CommandGroup>
