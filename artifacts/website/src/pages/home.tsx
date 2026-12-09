@@ -152,7 +152,7 @@ export default function SiteHome() {
                 <Link href="/register" className="btn-primary btn-lg">
                   Start Your Business Journey <ArrowRight className="h-4 w-4" />
                 </Link>
-                <a href="#features" className="btn-secondary btn-lg">Explore Features</a>
+                <a href="https://app.shradhaerp.com/demo" className="btn-secondary btn-lg" data-testid="link-live-demo">Try Live Demo</a>
               </div>
               <ul className="mt-8 flex flex-wrap gap-x-5 gap-y-2 text-[13px] text-slate-600">
                 {TRUST.map((t) => (
