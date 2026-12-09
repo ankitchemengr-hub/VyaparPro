@@ -7,6 +7,7 @@ import { LogOut } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { topNavItems } from "@/lib/nav-items";
 import { usePlan } from "@/lib/plan";
+import { useAppTitle } from "@/components/company-pwa";
 
 interface SidebarProps {
   isOpen?: boolean;
@@ -16,6 +17,7 @@ interface SidebarProps {
 export function Sidebar({ isOpen = true, onClose }: SidebarProps = {}) {
   const [location] = useLocation();
   const { user, hasRole } = useAuth();
+  const appTitle = useAppTitle();
   const logout = useLogout();
   const queryClient = useQueryClient();
 
@@ -45,11 +47,11 @@ export function Sidebar({ isOpen = true, onClose }: SidebarProps = {}) {
       )}
     >
       <div className="h-16 flex items-center px-6 border-b border-sidebar-border shrink-0 justify-between">
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded bg-primary flex items-center justify-center text-primary-foreground font-bold">
-            V
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-8 h-8 shrink-0 rounded bg-primary flex items-center justify-center text-primary-foreground font-bold">
+            {appTitle.trim().charAt(0).toUpperCase() || "E"}
           </div>
-          <span className="font-bold text-lg tracking-tight">VIPRO ERP</span>
+          <span className="font-bold text-lg tracking-tight truncate" title={appTitle}>{appTitle}</span>
         </div>
         {onClose && (
           <button

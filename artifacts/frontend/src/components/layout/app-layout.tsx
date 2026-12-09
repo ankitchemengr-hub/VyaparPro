@@ -7,6 +7,7 @@ import { Menu, X, Search, Keyboard } from "lucide-react";
 import { NewActivityWatcher } from "../new-activity-watcher";
 import { MaintenanceBanner } from "../maintenance-banner";
 import { DemoBanner } from "../demo-banner";
+import { CompanyAppIdentity, InstallAppButton, useAppTitle } from "../company-pwa";
 import { CommandPalette } from "../command-palette";
 import { ShortcutsHelpDialog } from "../shortcuts-help-dialog";
 import { InfoTip } from "../info-tip";
@@ -32,6 +33,7 @@ export function AppLayout({ children }: AppLayoutProps) {
   // A page outside the company's package shows a short note instead (the menu
   // never links there; this covers a typed or old link).
   const { plan, has: planHas } = usePlan();
+  const appTitle = useAppTitle();
   const planFeature = planFeatureForPath(location);
   const planBlocked = !!plan && !!planFeature && !planHas(planFeature);
 
@@ -75,6 +77,7 @@ export function AppLayout({ children }: AppLayoutProps) {
   return (
     <div className="flex min-h-screen w-full bg-background text-foreground selection:bg-primary/30 relative">
       <NewActivityWatcher />
+      <CompanyAppIdentity />
 
       {/* Sidebar: drawer on mobile, static on desktop when open */}
       <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
@@ -100,8 +103,9 @@ export function AppLayout({ children }: AppLayoutProps) {
           >
             {sidebarOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
-          <div className="font-semibold tracking-tight text-sm sm:text-base">VIPRO ERP</div>
-          <div className="ml-auto flex items-center gap-2 sm:gap-3">
+          <div className="font-semibold tracking-tight text-sm sm:text-base truncate min-w-0" title={appTitle}>{appTitle}</div>
+          <div className="ml-auto flex items-center gap-2 sm:gap-3 shrink-0">
+            <InstallAppButton />
             <button
               type="button"
               onClick={() => setPaletteOpen(true)}
