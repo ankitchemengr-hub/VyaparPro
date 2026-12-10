@@ -42,8 +42,9 @@ import {
 import {
   Trash2, Printer, Save, CheckCircle, Loader2, User, Phone, MapPin,
   ArrowLeft, ArrowRight, Search, Plus, Minus, Pencil, UserPlus, Share2, History, AlertTriangle,
-  ChevronDown, ScanBarcode,
+  ChevronDown, ScanBarcode, PauseCircle,
 } from "lucide-react";
+import { HeldBillsDialog, heldKey, loadHeld, saveHeld, type HeldBill } from "@/components/held-bills";
 import { playWarningBeep } from "@/lib/notification-sound";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -404,6 +405,10 @@ export default function Billing() {
   const [openItemIdx, setOpenItemIdx] = useState<number | null>(null);
   const [showMoreDetails, setShowMoreDetails] = useState(false);
   const [showGstBreakup, setShowGstBreakup] = useState(false);
+  // Hold: park the bill on screen and start a fresh one (components/held-bills).
+  const heldStoreKey = heldKey(user?.companyId, user?.id);
+  const [heldBills, setHeldBills] = useState<HeldBill[]>(() => loadHeld(heldStoreKey));
+  const [heldOpen, setHeldOpen] = useState(false);
 
   // ── All data hooks ──
   // Always refetch on open (not served from a stale cache) so a rate updated
@@ -1148,6 +1153,85 @@ export default function Billing() {
     window.scrollTo({ top: 0 });
   };
   const exitBilling = () => setLocation(isEditMode ? "/invoices" : isConvertMode ? "/quotations" : "/catalog");
+
+  // ── Hold ──
+  const canHold = !isEditMode && !isConvertMode && !savedInvoice;
+  const updateHeld = (next: HeldBill[]) => {
+    setHeldBills(next);
+    if (!saveHeld(heldStoreKey, next)) {
+      toast({ title: "Could not keep the held bill", description: "This browser's storage is full or turned off.", variant: "destructive" });
+    }
+  };
+  const snapshotBill = (): HeldBill => ({
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    heldAt: new Date().toISOString(),
+    customer, docType, invoiceSubtype, invoiceDate, placeOfSupply,
+    items, freight, billDiscount, salesmanId, total: finalTotal,
+  });
+  const clearBill = () => {
+    setCustomer(null);
+    setItems([]);
+    setFreight(0);
+    setBillDiscount(0);
+    setSalesmanId(null);
+    setInvoiceDate(new Date().toISOString().slice(0, 10));
+    setPlaceOfSupply("Maharashtra");
+    setProductSearch("");
+    setOpenItemIdx(null);
+    warnedRatesRef.current.clear();
+    warnedListRef.current.clear();
+    goToStep(1);
+  };
+  const holdBill = () => {
+    if (items.length === 0) return;
+    const name = customer?.name;
+    updateHeld([snapshotBill(), ...heldBills]);
+    clearBill();
+    toast({ title: "Bill held", description: `${name ? name + " — " : ""}tap "Held" at the bottom to resume it.` });
+  };
+  const resumeHeld = (b: HeldBill) => {
+    const rest = heldBills.filter((h) => h.id !== b.id);
+    updateHeld(items.length > 0 ? [snapshotBill(), ...rest] : rest);
+    const type = b.docType === "invoice" ? b.invoiceSubtype : b.docType;
+    // The held rates are already priced for this type and customer tier.
+    pricingKeyRef.current = `${type}|${b.customer?.pricingTier ?? ""}`;
+    setDocType(b.docType);
+    setInvoiceSubtype(b.invoiceSubtype);
+    setCustomer(b.customer ?? null);
+    setInvoiceDate(b.invoiceDate);
+    setPlaceOfSupply(b.placeOfSupply || "Maharashtra");
+    setItems((b.items ?? []).map((it: any) => ({ ...it, rateEdited: true })));
+    setFreight(Number(b.freight) || 0);
+    setBillDiscount(Number(b.billDiscount) || 0);
+    setSalesmanId(b.salesmanId ?? null);
+    setHeldOpen(false);
+    goToStep(2);
+  };
+  const holdControls = canHold ? (
+    <div className="ml-auto flex items-center gap-1.5 shrink-0">
+      {heldBills.length > 0 && (
+        <button
+          type="button"
+          onClick={() => setHeldOpen(true)}
+          className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-200 dark:bg-amber-900/40 dark:text-amber-100"
+          data-testid="button-held-bills"
+        >
+          Held {heldBills.length}
+        </button>
+      )}
+      {items.length > 0 && (
+        <button
+          type="button"
+          onClick={holdBill}
+          className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold text-muted-foreground hover:bg-muted"
+          title="Hold this bill and start a new one"
+          data-testid="button-hold-bill"
+        >
+          <PauseCircle className="h-3.5 w-3.5" /> Hold
+        </button>
+      )}
+    </div>
+  ) : <div className="ml-auto" />;
   const totalQtyAll = items.reduce((s, i) => s + billedUnits(i), 0);
   const totalLtrAll = items.reduce((s, i) => s + lineLiters(i), 0);
 
@@ -1799,6 +1883,9 @@ export default function Billing() {
             <Button variant="outline" className="w-full" onClick={exitBilling} data-testid="button-back-to-catalog">
               <ArrowLeft className="w-4 h-4 mr-2" /> {isEditMode ? "Back to Invoices" : "Back to Catalog"}
             </Button>
+            {canHold && (items.length > 0 || heldBills.length > 0) && (
+              <div className="flex justify-center">{holdControls}</div>
+            )}
           </div>
         </div>
       </div>
@@ -1816,12 +1903,13 @@ export default function Billing() {
               </div>
               <div className="text-lg font-bold tabular-nums">₹{finalTotal.toLocaleString()}</div>
             </div>
+            {holdControls}
             {mobileStep === 1 ? (
-              <Button className="ml-auto" onClick={() => goToStep(2)} data-testid="button-mobile-next-items">
+              <Button className="shrink-0" onClick={() => goToStep(2)} data-testid="button-mobile-next-items">
                 {items.length > 0 ? "Items" : "Add Items"} <ArrowRight className="w-4 h-4 ml-1.5" />
               </Button>
             ) : (
-              <Button className="ml-auto" onClick={() => goToStep(3)} disabled={items.length === 0} data-testid="button-mobile-next-review">
+              <Button className="shrink-0" onClick={() => goToStep(3)} disabled={items.length === 0} data-testid="button-mobile-next-review">
                 Review <ArrowRight className="w-4 h-4 ml-1.5" />
               </Button>
             )}
@@ -1831,6 +1919,11 @@ export default function Billing() {
             <Button variant="outline" className="shrink-0" onClick={() => goToStep(2)} data-testid="button-mobile-back-items">
               <ArrowLeft className="w-4 h-4 min-[360px]:mr-1.5" /><span className="hidden min-[360px]:inline">Items</span>
             </Button>
+            {canHold && items.length > 0 && (
+              <Button variant="outline" size="icon" className="shrink-0" onClick={holdBill} title="Hold this bill" aria-label="Hold this bill" data-testid="button-hold-bill-review">
+                <PauseCircle className="w-4 h-4" />
+              </Button>
+            )}
             <Button className="flex-1 min-w-0" onClick={handleSave} disabled={isSaving || items.length === 0} data-testid="button-save-invoice-mobile">
               {isSaving ? <Loader2 className="w-4 h-4 mr-2 animate-spin shrink-0" /> : <Save className="w-4 h-4 mr-2 shrink-0" />}
               <span className="truncate">{isEditMode ? "Update" : "Save"} · ₹{finalTotal.toLocaleString()}</span>
@@ -1852,6 +1945,14 @@ export default function Billing() {
         />
       </div>
     )}
+
+    <HeldBillsDialog
+      open={heldOpen}
+      onOpenChange={setHeldOpen}
+      bills={heldBills}
+      onResume={resumeHeld}
+      onDelete={(b) => updateHeld(heldBills.filter((h) => h.id !== b.id))}
+    />
 
     <CustomerSearchDialog
       open={showCustomerSearch}
