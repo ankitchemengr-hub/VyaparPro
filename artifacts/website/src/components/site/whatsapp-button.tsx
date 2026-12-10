@@ -10,6 +10,7 @@ const PAGE_NAMES: Record<string, string> = {
   "/pricing": "pricing page",
   "/register": "sign-up page",
   "/help": "help page",
+  "/videos": "videos page",
   "/contact": "contact page",
   "/about": "about page",
 };

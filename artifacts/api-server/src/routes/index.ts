@@ -50,6 +50,7 @@ import planOffersRouter from "./plan-offers";
 import myPlanRouter from "./my-plan";
 import seenRouter from "./seen";
 import demoRouter, { demoReadOnly } from "./demo";
+import siteVideosRouter from "./site-videos";
 import { planGate } from "../lib/plan-features";
 import { requireAuth } from "../lib/tenant";
 import { restrictGstAccountant } from "../lib/gst-access";
@@ -71,6 +72,9 @@ router.use(restrictGstAccountant);
 // its two "my-*" routes check auth themselves via getCompanyId(req), same
 // as every route below the requireAuth gate does internally.
 router.use(portalRouter);
+// Website Videos: public list for the website; add / edit is super_admin
+// (checked on each route).
+router.use(siteVideosRouter);
 
 // Everything below requires an authenticated session. This is the single choke
 // point that guarantees no data route can be reached anonymously, and exposes

@@ -20,6 +20,7 @@ import { DemoLeadsPanel } from "@/components/demo-leads-panel";
 import { NoticesPanel } from "@/components/notices-panel";
 import { PlansOffersPanel } from "@/components/plans-offers-panel";
 import { ReferralsPanel } from "@/components/referrals-panel";
+import { WebsiteVideosPanel } from "@/components/website-videos-panel";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -51,7 +52,7 @@ import {
 import {
   Users, CheckCircle2, XCircle, Clock, TrendingUp, DollarSign, Bell, Plus,
   RefreshCw, ArrowUpDown, Ban, Play, Download, FileSpreadsheet, FileText, Search,
-  Pencil, Trash2, AlertTriangle, Globe, BarChart3, Inbox, Megaphone, Tags, Gift, List,
+  Pencil, Trash2, AlertTriangle, Globe, BarChart3, Inbox, Megaphone, Tags, Gift, List, Clapperboard,
 } from "lucide-react";
 import { PackageDialog, PackageBadge } from "@/components/package-dialog";
 
@@ -208,7 +209,7 @@ export default function Subscriptions() {
   // Platform Console sections as cards (?s=<key>), Back returns to the cards.
   const alertCount = alerts.data?.length ?? 0;
   const pendingDomains = domainRequests.data?.filter((r) => r.status === "pending").length ?? 0;
-  type ConsoleSection = "subscriptions" | "charts" | "alerts" | "domains" | "leads" | "notices" | "plans-offers" | "referrals";
+  type ConsoleSection = "subscriptions" | "charts" | "alerts" | "domains" | "leads" | "notices" | "plans-offers" | "referrals" | "videos";
   const sectionCards: SectionCard<ConsoleSection>[] = [
     { key: "subscriptions", icon: List, title: "Subscriptions", description: "Every company's plan, expiry and payment — renew, edit, suspend" },
     { key: "charts", icon: BarChart3, title: "Analytics", description: "Revenue and signups over time" },
@@ -218,6 +219,7 @@ export default function Subscriptions() {
     { key: "notices", icon: Megaphone, title: "Notices", description: "Messages shown to all customers in the ERP" },
     { key: "plans-offers", icon: Tags, title: "Plans & Offers", description: "Plan prices, offers, long-period discounts and coupon codes" },
     { key: "referrals", icon: Gift, title: "Refer & Earn", description: "Referral rules, rewards to pay and paid" },
+    { key: "videos", icon: Clapperboard, title: "Website Videos", description: "Paste a YouTube link — it shows on the website's Videos page at once" },
   ];
   const nav = useSectionNav("/subscriptions", sectionCards);
   const list = useListSubscriptions({
@@ -530,6 +532,10 @@ export default function Subscriptions() {
 
         <TabsContent value="referrals">
           <ReferralsPanel />
+        </TabsContent>
+
+        <TabsContent value="videos">
+          <WebsiteVideosPanel />
         </TabsContent>
 
         {/* SUBSCRIPTIONS TABLE */}

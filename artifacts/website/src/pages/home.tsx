@@ -19,6 +19,7 @@ import { usePageMeta } from "@/lib/seo";
 import { useReveal } from "@/lib/use-reveal";
 import { cn } from "@/lib/utils";
 import { PlanPrice, cycleSavingsText, type PlanWithOffer } from "@/components/site/pricing-bits";
+import { LatestVideos } from "@/components/site/videos";
 
 const MODULES = [
   { icon: ShoppingCart, title: "Sales Management", desc: "Quotations, invoices, sales returns and customer orders from one fast billing screen." },
@@ -210,6 +211,9 @@ export default function SiteHome() {
             <Showcase />
           </div>
         </section>
+
+        {/* Videos (newest 3; hidden until the first one is added) */}
+        <LatestVideos />
 
         {/* Why */}
         <section className="py-20 sm:py-28">

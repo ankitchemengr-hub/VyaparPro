@@ -23,6 +23,7 @@ const Terms = lazy(() => import("@/pages/terms"));
 const Privacy = lazy(() => import("@/pages/privacy"));
 const RefundPolicy = lazy(() => import("@/pages/refund-policy"));
 const Help = lazy(() => import("@/pages/help"));
+const Videos = lazy(() => import("@/pages/videos"));
 const NotFound = lazy(() => import("@/pages/not-found"));
 
 const queryClient = new QueryClient({
@@ -51,6 +52,7 @@ function Router() {
         <Route path="/privacy" component={Privacy} />
         <Route path="/refund-policy" component={RefundPolicy} />
         <Route path="/help" component={Help} />
+        <Route path="/videos" component={Videos} />
         <Route component={NotFound} />
       </Switch>
     </Suspense>
