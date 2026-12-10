@@ -5,13 +5,18 @@
  * Shradha Oil Center ERP API
  * OpenAPI spec version: 0.1.0
  */
+import type { ProfitLossReportDirectExpensesByCategoryItem } from './profitLossReportDirectExpensesByCategoryItem';
 import type { ProfitLossReportExpensesByCategoryItem } from './profitLossReportExpensesByCategoryItem';
 
 export interface ProfitLossReport {
   revenue: number;
   cogs: number;
+  /** Direct expenses — taken off before Gross Profit. */
+  directExpenses: number;
+  /** Revenue − COGS − direct expenses. */
   grossProfit: number;
   grossMargin: number;
+  /** Indirect expenses (and entries with no type) — taken off after Gross Profit. */
   expenses: number;
   netProfit: number;
   netMargin: number;
@@ -20,5 +25,7 @@ export interface ProfitLossReport {
   purchases: number;
   /** Discounts received from suppliers on payments in the period — added to net profit. */
   otherIncome?: number;
+  /** Indirect expenses by category. */
   expensesByCategory: ProfitLossReportExpensesByCategoryItem[];
+  directExpensesByCategory: ProfitLossReportDirectExpensesByCategoryItem[];
 }

@@ -4,6 +4,10 @@ export const expenseCategoriesTable = pgTable("expense_categories", {
   id: serial("id").primaryKey(),
   companyId: integer("company_id").notNull(),
   name: text("name").notNull(),
+  // direct = cost of making / buying the goods (counted before Gross
+  // Profit); indirect = running the business (after Gross Profit). The
+  // default for a new expense in this category — the entry can differ.
+  expenseType: text("expense_type").notNull().default("indirect"),
   isActive: boolean("is_active").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
@@ -16,6 +20,9 @@ export const expensesTable = pgTable("expenses", {
   date: date("date").notNull(),
   categoryId: integer("category_id").references(() => expenseCategoriesTable.id, { onDelete: "set null" }),
   categoryName: text("category_name").notNull(),
+  // direct | indirect, chosen on the entry. Null on entries made before the
+  // choice existed (and the auto "Discount" expenses) — counted as indirect.
+  expenseType: text("expense_type"),
   amount: numeric("amount", { precision: 14, scale: 2 }).notNull(),
   paymentMode: text("payment_mode").notNull(), // cash | upi | bank
   // Which Cash Book account this expense was paid from. Nullable only for

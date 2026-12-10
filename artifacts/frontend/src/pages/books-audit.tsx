@@ -58,7 +58,8 @@ interface Line { name: string; amount: number; note?: string }
 interface Group { group: string; lines: Line[] }
 interface TrialBalance { from: string; to: string; rows: { name: string; group: string; debit: number; credit: number }[]; difference: number; totals: { debit: number; credit: number } }
 interface ProfitLoss {
-  from: string; to: string; salesGross: number; salesReturns: number; sales: number; costOfGoodsSold: number; grossProfit: number;
+  from: string; to: string; salesGross: number; salesReturns: number; sales: number; costOfGoodsSold: number;
+  directExpenses?: Line[]; directExpensesTotal?: number; grossProfit: number;
   otherIncome: Line[]; otherIncomeTotal: number; expenses: Line[]; expensesTotal: number; netProfit: number;
 }
 interface BalanceSheet { from: string; to: string; liabilities: Group[]; assets: Group[]; profit: { earlier: number; current: number; total: number }; difference: number; total: number }
@@ -190,6 +191,12 @@ function ProfitLossView({ from, to }: { from: string; to: string }) {
         {data.salesReturns !== 0 && <AmountRow label="Less: Sales returns" amount={-data.salesReturns} indent />}
         <AmountRow label="Net sales" amount={data.sales} bold />
         <AmountRow label="Less: Cost of goods sold" amount={-data.costOfGoodsSold} indent />
+        {(data.directExpenses ?? []).length > 0 && (
+          <div className="pt-1">
+            <div className="text-xs font-semibold text-muted-foreground uppercase">Less: Direct expenses</div>
+            {data.directExpenses!.map((l) => <AmountRow key={l.name} label={l.name} amount={-l.amount} indent />)}
+          </div>
+        )}
         <AmountRow label="Gross profit" amount={data.grossProfit} bold tone={data.grossProfit < 0 ? "text-red-600" : ""} />
         {data.otherIncome.length > 0 && (
           <div className="pt-2">
@@ -198,11 +205,11 @@ function ProfitLossView({ from, to }: { from: string; to: string }) {
           </div>
         )}
         <div className="pt-2">
-          <div className="text-xs font-semibold text-muted-foreground uppercase">Expenses</div>
+          <div className="text-xs font-semibold text-muted-foreground uppercase">Indirect expenses</div>
           {data.expenses.length === 0
             ? <div className="pl-4 text-sm text-muted-foreground py-1">No expenses in this period</div>
             : data.expenses.map((l) => <AmountRow key={l.name} label={l.name} amount={-l.amount} indent />)}
-          <AmountRow label="Total expenses" amount={-data.expensesTotal} bold />
+          <AmountRow label="Total indirect expenses" amount={-data.expensesTotal} bold />
         </div>
         <div className={`flex justify-between gap-3 pt-3 mt-2 border-t-2 text-lg font-bold ${profit ? "text-emerald-600" : "text-red-600"}`}>
           <span>{profit ? "Net profit" : "Net loss"}</span>

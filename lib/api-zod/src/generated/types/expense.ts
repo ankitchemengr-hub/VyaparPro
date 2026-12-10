@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { ExpensePaymentMode } from './expensePaymentMode';
+import type { ExpenseType } from './expenseType';
 
 export interface Expense {
   id: number;
@@ -13,6 +14,8 @@ export interface Expense {
   /** @nullable */
   categoryId?: number | null;
   categoryName: string;
+  /** Direct / indirect as chosen on the entry; null on entries made before the choice existed (counted as indirect). */
+  expenseType?: ExpenseType | null;
   amount: number;
   paymentMode: ExpensePaymentMode;
   /** @nullable */

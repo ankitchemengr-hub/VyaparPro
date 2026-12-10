@@ -2967,6 +2967,29 @@ paths:
                 $ref: "#/components/schemas/ExpenseCategory"
 
   /expense-categories/{id}:
+    patch:
+      operationId: updateExpenseCategory
+      tags: [expenses]
+      summary: Change an expense category (its Direct / Indirect type)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExpenseCategoryUpdate"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExpenseCategory"
     delete:
       operationId: deleteExpenseCategory
       tags: [expenses]
@@ -2999,6 +3022,12 @@ paths:
           in: query
           schema:
             type: integer
+        - name: expenseType
+          in: query
+          description: Only direct or only indirect expenses (an entry with no type counts as indirect).
+          schema:
+            type: string
+            enum: [direct, indirect]
       responses:
         "200":
           description: Expenses
@@ -7124,9 +7153,17 @@ components:
           items:
             $ref: "#/components/schemas/WorkerLedgerEntry"
 
+    ExpenseType:
+      type: string
+      enum: [direct, indirect]
+      description: >
+        direct = cost of making / buying the goods (freight inward, labour,
+        factory power) — counted before Gross Profit; indirect = running the
+        business (rent, salary, office, selling) — counted after Gross Profit.
+
     ExpenseCategory:
       type: object
-      required: [id, name, isActive, createdAt]
+      required: [id, name, isActive, createdAt, expenseType]
       properties:
         id:
           type: integer
@@ -7134,6 +7171,8 @@ components:
           type: string
         isActive:
           type: boolean
+        expenseType:
+          $ref: "#/components/schemas/ExpenseType"
         createdAt:
           type: string
 
@@ -7143,6 +7182,14 @@ components:
       properties:
         name:
           type: string
+        expenseType:
+          $ref: "#/components/schemas/ExpenseType"
+
+    ExpenseCategoryUpdate:
+      type: object
+      properties:
+        expenseType:
+          $ref: "#/components/schemas/ExpenseType"
 
     Expense:
       type: object
@@ -7156,6 +7203,11 @@ components:
           type: ["integer", "null"]
         categoryName:
           type: string
+        expenseType:
+          description: Direct / indirect as chosen on the entry; null on entries made before the choice existed (counted as indirect).
+          oneOf:
+            - $ref: "#/components/schemas/ExpenseType"
+            - type: "null"
         amount:
           type: number
         paymentMode:
@@ -7182,6 +7234,8 @@ components:
           type: string
         categoryId:
           type: integer
+        expenseType:
+          $ref: "#/components/schemas/ExpenseType"
         amount:
           type: number
         paymentMode:
@@ -7207,13 +7261,17 @@ components:
 
     ExpenseList:
       type: object
-      required: [items, total, byCategory]
+      required: [items, total, directTotal, indirectTotal, byCategory]
       properties:
         items:
           type: array
           items:
             $ref: "#/components/schemas/Expense"
         total:
+          type: number
+        directTotal:
+          type: number
+        indirectTotal:
           type: number
         byCategory:
           type: array
@@ -7409,13 +7467,14 @@ components:
 
     ProfitLossReport:
       type: object
-      required: [revenue, cogs, grossProfit, grossMargin, expenses, netProfit, netMargin, salesTax, salesTotal, purchases, expensesByCategory]
+      required: [revenue, cogs, directExpenses, grossProfit, grossMargin, expenses, netProfit, netMargin, salesTax, salesTotal, purchases, expensesByCategory, directExpensesByCategory]
       properties:
         revenue: { type: number }
         cogs: { type: number }
-        grossProfit: { type: number }
+        directExpenses: { type: number, description: "Direct expenses — taken off before Gross Profit." }
+        grossProfit: { type: number, description: "Revenue − COGS − direct expenses." }
         grossMargin: { type: number }
-        expenses: { type: number }
+        expenses: { type: number, description: "Indirect expenses (and entries with no type) — taken off after Gross Profit." }
         netProfit: { type: number }
         netMargin: { type: number }
         salesTax: { type: number }
@@ -7423,6 +7482,15 @@ components:
         purchases: { type: number }
         otherIncome: { type: number, description: "Discounts received from suppliers on payments in the period — added to net profit." }
         expensesByCategory:
+          type: array
+          description: Indirect expenses by category.
+          items:
+            type: object
+            required: [categoryName, total]
+            properties:
+              categoryName: { type: string }
+              total: { type: number }
+        directExpensesByCategory:
           type: array
           items:
             type: object

@@ -3013,15 +3013,32 @@ export interface WorkerLedger {
   entries: WorkerLedgerEntry[];
 }
 
+/**
+ * direct = cost of making / buying the goods (freight inward, labour, factory power) — counted before Gross Profit; indirect = running the business (rent, salary, office, selling) — counted after Gross Profit.
+ */
+export type ExpenseType = typeof ExpenseType[keyof typeof ExpenseType];
+
+
+export const ExpenseType = {
+  direct: 'direct',
+  indirect: 'indirect',
+} as const;
+
 export interface ExpenseCategory {
   id: number;
   name: string;
   isActive: boolean;
+  expenseType: ExpenseType;
   createdAt: string;
 }
 
 export interface ExpenseCategoryInput {
   name: string;
+  expenseType?: ExpenseType;
+}
+
+export interface ExpenseCategoryUpdate {
+  expenseType?: ExpenseType;
 }
 
 export type ExpensePaymentMode = typeof ExpensePaymentMode[keyof typeof ExpensePaymentMode];
@@ -3039,6 +3056,8 @@ export interface Expense {
   /** @nullable */
   categoryId?: number | null;
   categoryName: string;
+  /** Direct / indirect as chosen on the entry; null on entries made before the choice existed (counted as indirect). */
+  expenseType?: ExpenseType | null;
   amount: number;
   paymentMode: ExpensePaymentMode;
   /** @nullable */
@@ -3066,6 +3085,7 @@ export const ExpenseInputPaymentMode = {
 export interface ExpenseInput {
   date: string;
   categoryId: number;
+  expenseType?: ExpenseType;
   amount: number;
   paymentMode: ExpenseInputPaymentMode;
   accountId: number;
@@ -3083,6 +3103,8 @@ export interface ExpenseSummaryRow {
 export interface ExpenseList {
   items: Expense[];
   total: number;
+  directTotal: number;
+  indirectTotal: number;
   byCategory: ExpenseSummaryRow[];
 }
 
@@ -3245,11 +3267,20 @@ export type ProfitLossReportExpensesByCategoryItem = {
   total: number;
 };
 
+export type ProfitLossReportDirectExpensesByCategoryItem = {
+  categoryName: string;
+  total: number;
+};
+
 export interface ProfitLossReport {
   revenue: number;
   cogs: number;
+  /** Direct expenses — taken off before Gross Profit. */
+  directExpenses: number;
+  /** Revenue − COGS − direct expenses. */
   grossProfit: number;
   grossMargin: number;
+  /** Indirect expenses (and entries with no type) — taken off after Gross Profit. */
   expenses: number;
   netProfit: number;
   netMargin: number;
@@ -3258,7 +3289,9 @@ export interface ProfitLossReport {
   purchases: number;
   /** Discounts received from suppliers on payments in the period — added to net profit. */
   otherIncome?: number;
+  /** Indirect expenses by category. */
   expensesByCategory: ProfitLossReportExpensesByCategoryItem[];
+  directExpensesByCategory: ProfitLossReportDirectExpensesByCategoryItem[];
 }
 
 export interface BillWiseProfitRow {
@@ -3914,7 +3947,19 @@ export type ListExpensesParams = {
 from?: string;
 to?: string;
 categoryId?: number;
+/**
+ * Only direct or only indirect expenses (an entry with no type counts as indirect).
+ */
+expenseType?: ListExpensesExpenseType;
 };
+
+export type ListExpensesExpenseType = typeof ListExpensesExpenseType[keyof typeof ListExpensesExpenseType];
+
+
+export const ListExpensesExpenseType = {
+  direct: 'direct',
+  indirect: 'indirect',
+} as const;
 
 export type ListCustomerOrdersParams = {
 status?: ListCustomerOrdersStatus;

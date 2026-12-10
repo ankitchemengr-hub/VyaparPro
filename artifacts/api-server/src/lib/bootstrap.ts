@@ -334,6 +334,18 @@ async function applySchemaPatches(client: pg.Client): Promise<void> {
     // break — backfillExpenseAccounts() below fills them in once.
     `ALTER TABLE expenses ADD COLUMN IF NOT EXISTS account_id INTEGER`,
 
+    // ── Expenses: Direct / Indirect ───────────────────────────────────────
+    // Each category has a default type (an existing category gets one from
+    // its name, once: freight, labour, wages, packing… are direct); each
+    // entry stores its own. Entries made before this stay NULL = indirect.
+    `ALTER TABLE expense_categories ADD COLUMN IF NOT EXISTS expense_type TEXT`,
+    `UPDATE expense_categories SET expense_type = CASE
+       WHEN name ~* '(freight|cartage|carriage|inward|labou?r|wage|majdoori|mazdoori|hamali|loading|packing|factory|fuel|job ?work|production|raw)'
+       THEN 'direct' ELSE 'indirect' END
+     WHERE expense_type IS NULL`,
+    `ALTER TABLE expense_categories ALTER COLUMN expense_type SET DEFAULT 'indirect'`,
+    `ALTER TABLE expenses ADD COLUMN IF NOT EXISTS expense_type TEXT`,
+
     // ── Payments: role of the user who logged the payment ─────────────────
     // Distinguishes store-user payments (accepted by the admin from the Cash
     // Book) from salesman payments (approved on the Payments page).

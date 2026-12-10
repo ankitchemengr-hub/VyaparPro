@@ -3781,9 +3781,10 @@ export const GetProfitLossReportQueryParams = zod.object({
 export const GetProfitLossReportResponse = zod.object({
   "revenue": zod.number(),
   "cogs": zod.number(),
-  "grossProfit": zod.number(),
+  "directExpenses": zod.number().describe('Direct expenses — taken off before Gross Profit.'),
+  "grossProfit": zod.number().describe('Revenue − COGS − direct expenses.'),
   "grossMargin": zod.number(),
-  "expenses": zod.number(),
+  "expenses": zod.number().describe('Indirect expenses (and entries with no type) — taken off after Gross Profit.'),
   "netProfit": zod.number(),
   "netMargin": zod.number(),
   "salesTax": zod.number(),
@@ -3791,6 +3792,10 @@ export const GetProfitLossReportResponse = zod.object({
   "purchases": zod.number(),
   "otherIncome": zod.number().optional().describe('Discounts received from suppliers on payments in the period — added to net profit.'),
   "expensesByCategory": zod.array(zod.object({
+  "categoryName": zod.string(),
+  "total": zod.number()
+})).describe('Indirect expenses by category.'),
+  "directExpensesByCategory": zod.array(zod.object({
   "categoryName": zod.string(),
   "total": zod.number()
 }))
@@ -4181,6 +4186,7 @@ export const ListExpenseCategoriesResponseItem = zod.object({
   "id": zod.number(),
   "name": zod.string(),
   "isActive": zod.boolean(),
+  "expenseType": zod.enum(['direct', 'indirect']).describe('direct = cost of making \/ buying the goods (freight inward, labour, factory power) — counted before Gross Profit; indirect = running the business (rent, salary, office, selling) — counted after Gross Profit.\n'),
   "createdAt": zod.string()
 })
 export const ListExpenseCategoriesResponse = zod.array(ListExpenseCategoriesResponseItem)
@@ -4190,13 +4196,35 @@ export const ListExpenseCategoriesResponse = zod.array(ListExpenseCategoriesResp
  * @summary Create expense category
  */
 export const CreateExpenseCategoryBody = zod.object({
-  "name": zod.string()
+  "name": zod.string(),
+  "expenseType": zod.enum(['direct', 'indirect']).optional().describe('direct = cost of making \/ buying the goods (freight inward, labour, factory power) — counted before Gross Profit; indirect = running the business (rent, salary, office, selling) — counted after Gross Profit.\n')
 })
 
 export const CreateExpenseCategoryResponse = zod.object({
   "id": zod.number(),
   "name": zod.string(),
   "isActive": zod.boolean(),
+  "expenseType": zod.enum(['direct', 'indirect']).describe('direct = cost of making \/ buying the goods (freight inward, labour, factory power) — counted before Gross Profit; indirect = running the business (rent, salary, office, selling) — counted after Gross Profit.\n'),
+  "createdAt": zod.string()
+})
+
+
+/**
+ * @summary Change an expense category (its Direct / Indirect type)
+ */
+export const UpdateExpenseCategoryParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const UpdateExpenseCategoryBody = zod.object({
+  "expenseType": zod.enum(['direct', 'indirect']).optional().describe('direct = cost of making \/ buying the goods (freight inward, labour, factory power) — counted before Gross Profit; indirect = running the business (rent, salary, office, selling) — counted after Gross Profit.\n')
+})
+
+export const UpdateExpenseCategoryResponse = zod.object({
+  "id": zod.number(),
+  "name": zod.string(),
+  "isActive": zod.boolean(),
+  "expenseType": zod.enum(['direct', 'indirect']).describe('direct = cost of making \/ buying the goods (freight inward, labour, factory power) — counted before Gross Profit; indirect = running the business (rent, salary, office, selling) — counted after Gross Profit.\n'),
   "createdAt": zod.string()
 })
 
@@ -4217,7 +4245,8 @@ export const DeleteExpenseCategoryResponse = zod.void()
 export const ListExpensesQueryParams = zod.object({
   "from": zod.coerce.string().optional(),
   "to": zod.coerce.string().optional(),
-  "categoryId": zod.coerce.number().optional()
+  "categoryId": zod.coerce.number().optional(),
+  "expenseType": zod.enum(['direct', 'indirect']).optional().describe('Only direct or only indirect expenses (an entry with no type counts as indirect).')
 })
 
 export const ListExpensesResponse = zod.object({
@@ -4226,6 +4255,7 @@ export const ListExpensesResponse = zod.object({
   "date": zod.string(),
   "categoryId": zod.number().nullish(),
   "categoryName": zod.string(),
+  "expenseType": zod.union([zod.enum(['direct', 'indirect']).describe('direct = cost of making \/ buying the goods (freight inward, labour, factory power) — counted before Gross Profit; indirect = running the business (rent, salary, office, selling) — counted after Gross Profit.\n'),zod.null()]).optional().describe('Direct \/ indirect as chosen on the entry; null on entries made before the choice existed (counted as indirect).'),
   "amount": zod.number(),
   "paymentMode": zod.enum(['cash', 'upi', 'bank']),
   "accountId": zod.number().nullish(),
@@ -4236,6 +4266,8 @@ export const ListExpensesResponse = zod.object({
   "createdAt": zod.string()
 })),
   "total": zod.number(),
+  "directTotal": zod.number(),
+  "indirectTotal": zod.number(),
   "byCategory": zod.array(zod.object({
   "categoryId": zod.number().nullish(),
   "categoryName": zod.string(),
@@ -4250,6 +4282,7 @@ export const ListExpensesResponse = zod.object({
 export const CreateExpenseBody = zod.object({
   "date": zod.string(),
   "categoryId": zod.number(),
+  "expenseType": zod.enum(['direct', 'indirect']).optional().describe('direct = cost of making \/ buying the goods (freight inward, labour, factory power) — counted before Gross Profit; indirect = running the business (rent, salary, office, selling) — counted after Gross Profit.\n'),
   "amount": zod.number(),
   "paymentMode": zod.enum(['cash', 'upi', 'bank']),
   "accountId": zod.number(),
@@ -4262,6 +4295,7 @@ export const CreateExpenseResponse = zod.object({
   "date": zod.string(),
   "categoryId": zod.number().nullish(),
   "categoryName": zod.string(),
+  "expenseType": zod.union([zod.enum(['direct', 'indirect']).describe('direct = cost of making \/ buying the goods (freight inward, labour, factory power) — counted before Gross Profit; indirect = running the business (rent, salary, office, selling) — counted after Gross Profit.\n'),zod.null()]).optional().describe('Direct \/ indirect as chosen on the entry; null on entries made before the choice existed (counted as indirect).'),
   "amount": zod.number(),
   "paymentMode": zod.enum(['cash', 'upi', 'bank']),
   "accountId": zod.number().nullish(),

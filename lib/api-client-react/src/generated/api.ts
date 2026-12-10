@@ -79,6 +79,7 @@ import type {
   Expense,
   ExpenseCategory,
   ExpenseCategoryInput,
+  ExpenseCategoryUpdate,
   ExpenseInput,
   ExpenseList,
   Faq,
@@ -11256,6 +11257,77 @@ export const useCreateExpenseCategory = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getCreateExpenseCategoryMutationOptions(options));
+    }
+
+export const getUpdateExpenseCategoryUrl = (id: number,) => {
+
+
+
+
+  return `/api/expense-categories/${id}`
+}
+
+/**
+ * @summary Change an expense category (its Direct / Indirect type)
+ */
+export const updateExpenseCategory = async (id: number,
+    expenseCategoryUpdate: ExpenseCategoryUpdate, options?: RequestInit): Promise<ExpenseCategory> => {
+
+  return customFetch<ExpenseCategory>(getUpdateExpenseCategoryUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(expenseCategoryUpdate)
+  }
+);}
+
+
+
+
+export const getUpdateExpenseCategoryMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateExpenseCategory>>, TError,{id: number;data: BodyType<ExpenseCategoryUpdate>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateExpenseCategory>>, TError,{id: number;data: BodyType<ExpenseCategoryUpdate>}, TContext> => {
+
+const mutationKey = ['updateExpenseCategory'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateExpenseCategory>>, {id: number;data: BodyType<ExpenseCategoryUpdate>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateExpenseCategory(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateExpenseCategoryMutationResult = NonNullable<Awaited<ReturnType<typeof updateExpenseCategory>>>
+    export type UpdateExpenseCategoryMutationBody = BodyType<ExpenseCategoryUpdate>
+    export type UpdateExpenseCategoryMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Change an expense category (its Direct / Indirect type)
+ */
+export const useUpdateExpenseCategory = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateExpenseCategory>>, TError,{id: number;data: BodyType<ExpenseCategoryUpdate>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateExpenseCategory>>,
+        TError,
+        {id: number;data: BodyType<ExpenseCategoryUpdate>},
+        TContext
+      > => {
+      return useMutation(getUpdateExpenseCategoryMutationOptions(options));
     }
 
 export const getDeleteExpenseCategoryUrl = (id: number,) => {

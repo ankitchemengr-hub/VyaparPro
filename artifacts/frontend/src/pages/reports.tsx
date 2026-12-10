@@ -1012,7 +1012,7 @@ function PnLTab() {
   const { data, isLoading } = useGetProfitLossReport(params, { query: { queryKey: getGetProfitLossReportQueryKey(params) } });
 
   return (
-    <ReportCard title="Profit & Loss" description="Revenue − COGS + Supplier Discounts − Expenses = Net Profit. (Excludes GST.)">
+    <ReportCard title="Profit & Loss" description="Revenue − COGS − Direct Expenses = Gross Profit; + Supplier Discounts − Indirect Expenses = Net Profit. (Excludes GST.)">
       <FilterBar>
         <DateRange from={from} to={to} onFrom={setFrom} onTo={setTo} />
       </FilterBar>
@@ -1031,14 +1031,14 @@ function PnLTab() {
               className={`col-span-2 md:col-span-1 md:order-5 ${data.netProfit >= 0 ? "bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300" : "bg-rose-50 dark:bg-rose-950/40 border-rose-300"}`}
             />
             <StatTile label="Revenue (ex-GST)" value={fmt(data.revenue)} className="md:order-1" />
-            <StatTile label="COGS" value={fmt(data.cogs)} className="md:order-2" />
+            <StatTile label="COGS" value={fmt(data.cogs)} sub={<>Direct exp. {fmt(data.directExpenses ?? 0)}</>} className="md:order-2" />
             <StatTile
               label="Gross Profit"
               value={fmt(data.grossProfit)}
               sub={<>Margin {data.grossMargin.toFixed(1)}%</>}
               className="md:order-3 bg-emerald-50 dark:bg-emerald-950/40"
             />
-            <StatTile label="Operating Expenses" value={fmt(data.expenses)} className="md:order-4" />
+            <StatTile label="Indirect Expenses" value={fmt(data.expenses)} className="md:order-4" />
             <StatTile label="Purchases (Period)" value={fmt(data.purchases)} className="md:order-6" />
             <StatTile label="Supplier Discounts" value={fmt(data.otherIncome ?? 0)} sub={<>Added to profit</>} className="md:order-4" />
           </div>
@@ -1054,14 +1054,36 @@ function PnLTab() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {data.expensesByCategory.length === 0 ? (
+                  {data.expensesByCategory.length === 0 && (data.directExpensesByCategory ?? []).length === 0 ? (
                     <TableRow><TableCell colSpan={2} className="text-center py-4 text-muted-foreground">No expenses.</TableCell></TableRow>
-                  ) : data.expensesByCategory.map((e, idx) => (
-                    <TableRow key={idx}>
-                      <TableCell className="px-3">{e.categoryName}</TableCell>
-                      <TableCell className="px-3 text-right tabular-nums">{fmt(e.total)}</TableCell>
-                    </TableRow>
-                  ))}
+                  ) : (
+                    <>
+                      {(data.directExpensesByCategory ?? []).length > 0 && (
+                        <TableRow className="bg-orange-50/60 dark:bg-orange-950/20">
+                          <TableCell className="px-3 text-xs font-semibold uppercase text-orange-700 dark:text-orange-300">Direct (before Gross Profit)</TableCell>
+                          <TableCell className="px-3 text-right tabular-nums font-semibold">{fmt(data.directExpenses ?? 0)}</TableCell>
+                        </TableRow>
+                      )}
+                      {(data.directExpensesByCategory ?? []).map((e, idx) => (
+                        <TableRow key={`d${idx}`}>
+                          <TableCell className="px-3 pl-6">{e.categoryName}</TableCell>
+                          <TableCell className="px-3 text-right tabular-nums">{fmt(e.total)}</TableCell>
+                        </TableRow>
+                      ))}
+                      {data.expensesByCategory.length > 0 && (
+                        <TableRow className="bg-sky-50/60 dark:bg-sky-950/20">
+                          <TableCell className="px-3 text-xs font-semibold uppercase text-sky-700 dark:text-sky-300">Indirect (after Gross Profit)</TableCell>
+                          <TableCell className="px-3 text-right tabular-nums font-semibold">{fmt(data.expenses)}</TableCell>
+                        </TableRow>
+                      )}
+                      {data.expensesByCategory.map((e, idx) => (
+                        <TableRow key={`i${idx}`}>
+                          <TableCell className="px-3 pl-6">{e.categoryName}</TableCell>
+                          <TableCell className="px-3 text-right tabular-nums">{fmt(e.total)}</TableCell>
+                        </TableRow>
+                      ))}
+                    </>
+                  )}
                 </TableBody>
               </Table>
             </div>

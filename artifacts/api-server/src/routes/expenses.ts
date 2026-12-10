@@ -5,6 +5,8 @@ import { expensesTable, expenseCategoriesTable, usersTable } from "@workspace/db
 import {
   CreateExpenseCategoryBody,
   DeleteExpenseCategoryParams,
+  UpdateExpenseCategoryBody,
+  UpdateExpenseCategoryParams,
   CreateExpenseBody,
   DeleteExpenseParams,
   ListExpensesQueryParams,
@@ -42,11 +44,15 @@ function requireWrite(req: any, res: any): boolean {
   return true;
 }
 
+// An entry with no type (made before the choice existed) counts as indirect.
+const typeOf = (t: unknown): "direct" | "indirect" => (t === "direct" ? "direct" : "indirect");
+
 function formatCategory(c: any) {
   return {
     id: c.id,
     name: c.name,
     isActive: c.isActive ?? c.is_active ?? true,
+    expenseType: typeOf(c.expenseType ?? c.expense_type),
     createdAt: (c.createdAt ?? c.created_at)?.toISOString
       ? (c.createdAt ?? c.created_at).toISOString()
       : (c.createdAt ?? c.created_at),
@@ -59,6 +65,7 @@ function formatExpense(e: any, userName?: string | null) {
     date: e.date,
     categoryId: e.categoryId ?? e.category_id ?? null,
     categoryName: e.categoryName ?? e.category_name,
+    expenseType: (e.expenseType ?? e.expense_type) ?? null,
     amount: Number(e.amount),
     paymentMode: e.paymentMode ?? e.payment_mode,
     accountId: e.accountId ?? e.account_id ?? null,
@@ -83,10 +90,14 @@ router.get("/expense-categories", async (req, res): Promise<void> => {
     .orderBy(sql`${expenseCategoriesTable.isActive} DESC, ${expenseCategoriesTable.name}`);
   // Seed defaults if empty
   if (rows.length === 0) {
-    const defaults = ["Rent", "Electricity", "Transport", "Salary", "Office Supplies", "Repair & Maintenance", "Travel", "Misc"];
+    const defaults: [string, "direct" | "indirect"][] = [
+      ["Rent", "indirect"], ["Electricity", "indirect"], ["Transport", "indirect"], ["Salary", "indirect"],
+      ["Office Supplies", "indirect"], ["Repair & Maintenance", "indirect"], ["Travel", "indirect"], ["Misc", "indirect"],
+      ["Freight Inward", "direct"], ["Labour / Wages", "direct"],
+    ];
     const inserted = await db
       .insert(expenseCategoriesTable)
-      .values(defaults.map((name) => ({ name, companyId })))
+      .values(defaults.map(([name, expenseType]) => ({ name, expenseType, companyId })))
       .returning();
     res.json(inserted.map(formatCategory));
     return;
@@ -106,7 +117,7 @@ router.post("/expense-categories", async (req, res): Promise<void> => {
   try {
     const [created] = await db
       .insert(expenseCategoriesTable)
-      .values({ name: parsed.data.name, companyId })
+      .values({ name: parsed.data.name, expenseType: typeOf(parsed.data.expenseType), companyId })
       .returning();
     res.status(201).json(formatCategory(created));
   } catch (e: any) {
@@ -116,6 +127,35 @@ router.post("/expense-categories", async (req, res): Promise<void> => {
     }
     throw e;
   }
+});
+
+// PATCH /expense-categories/:id — its default Direct / Indirect type.
+// Entries already made keep their own type.
+router.patch("/expense-categories/:id", async (req, res): Promise<void> => {
+  if (!requireWrite(req, res)) return;
+  const params = UpdateExpenseCategoryParams.safeParse(req.params);
+  const body = UpdateExpenseCategoryBody.safeParse(req.body);
+  if (!params.success || !body.success) {
+    res.status(400).json({ error: (params.error ?? body.error)?.message ?? "Invalid input" });
+    return;
+  }
+  const companyId = getCompanyId(req);
+  const set: Record<string, unknown> = {};
+  if (body.data.expenseType) set.expenseType = body.data.expenseType;
+  if (!Object.keys(set).length) {
+    res.status(400).json({ error: "Nothing to change" });
+    return;
+  }
+  const [row] = await db
+    .update(expenseCategoriesTable)
+    .set(set)
+    .where(and(eq(expenseCategoriesTable.companyId, companyId), eq(expenseCategoriesTable.id, params.data.id)))
+    .returning();
+  if (!row) {
+    res.status(404).json({ error: "Category not found" });
+    return;
+  }
+  res.json(formatCategory(row));
 });
 
 // DELETE /expense-categories/:id (soft)
@@ -147,6 +187,8 @@ router.get("/expenses", async (req, res): Promise<void> => {
   if (parsed.data.from) conds.push(gte(expensesTable.date, parsed.data.from));
   if (parsed.data.to) conds.push(lte(expensesTable.date, parsed.data.to));
   if (parsed.data.categoryId) conds.push(eq(expensesTable.categoryId, parsed.data.categoryId));
+  if (parsed.data.expenseType === "direct") conds.push(sql`${expensesTable.expenseType} = 'direct'`);
+  if (parsed.data.expenseType === "indirect") conds.push(sql`${expensesTable.expenseType} IS DISTINCT FROM 'direct'`);
   const whereExpr = and(...conds);
 
   const rows = await db
@@ -155,6 +197,7 @@ router.get("/expenses", async (req, res): Promise<void> => {
       date: expensesTable.date,
       categoryId: expensesTable.categoryId,
       categoryName: expensesTable.categoryName,
+      expenseType: expensesTable.expenseType,
       amount: expensesTable.amount,
       paymentMode: expensesTable.paymentMode,
       accountId: expensesTable.accountId,
@@ -171,6 +214,7 @@ router.get("/expenses", async (req, res): Promise<void> => {
 
   const items = rows.map((r) => formatExpense(r, r.createdByUserName));
   const total = items.reduce((s, e) => s + e.amount, 0);
+  const directTotal = items.reduce((s, e) => s + (e.expenseType === "direct" ? e.amount : 0), 0);
 
   const byCatMap = new Map<string, { categoryId: number | null; categoryName: string; total: number }>();
   for (const it of items) {
@@ -181,7 +225,7 @@ router.get("/expenses", async (req, res): Promise<void> => {
   }
   const byCategory = Array.from(byCatMap.values()).sort((a, b) => b.total - a.total);
 
-  res.json({ items, total, byCategory });
+  res.json({ items, total, directTotal, indirectTotal: total - directTotal, byCategory });
 });
 
 // POST /expenses — also records a matching "out" entry in Cash Book
@@ -223,8 +267,8 @@ router.post("/expenses", async (req, res): Promise<void> => {
     // same as a manual Material Transfer.
 
     const expenseRes = await client.query(
-      `INSERT INTO expenses (company_id, date, category_id, category_name, amount, payment_mode, account_id, paid_to, notes, created_by_user_id)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+      `INSERT INTO expenses (company_id, date, category_id, category_name, amount, payment_mode, account_id, paid_to, notes, created_by_user_id, expense_type)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
        RETURNING *`,
       [
         companyId,
@@ -237,6 +281,8 @@ router.post("/expenses", async (req, res): Promise<void> => {
         parsed.data.paidTo ?? null,
         parsed.data.notes ?? null,
         session?.userId ?? null,
+        // Chosen on the entry; the category's type when the client sent none.
+        parsed.data.expenseType ?? typeOf(cat.expenseType),
       ],
     );
     const created = expenseRes.rows[0];

@@ -399,16 +399,22 @@ router.get("/reports/profit-loss", async (req, res): Promise<void> => {
        JOIN products prod ON prod.id = ii.product_id
        WHERE ${salesClause}`, ps),
     queryOne(`SELECT COALESCE(SUM(subtotal),0) AS purchases FROM purchases p WHERE ${purClause}`, ps),
-    queryOne(`SELECT COALESCE(SUM(amount),0) AS total FROM expenses e WHERE ${expClause}`, ps),
-    queryMany(`SELECT e.category_name, COALESCE(SUM(e.amount),0) AS total FROM expenses e WHERE ${expClause} GROUP BY e.category_name ORDER BY SUM(e.amount) DESC`, ps),
+    // Direct expenses (cost of making / buying the goods) come off before
+    // Gross Profit; indirect ones — and entries with no type — after it.
+    queryOne(`SELECT COALESCE(SUM(amount) FILTER (WHERE e.expense_type = 'direct'),0) AS direct,
+                     COALESCE(SUM(amount) FILTER (WHERE e.expense_type IS DISTINCT FROM 'direct'),0) AS indirect
+              FROM expenses e WHERE ${expClause}`, ps),
+    queryMany(`SELECT e.category_name, (e.expense_type = 'direct') AS direct, COALESCE(SUM(e.amount),0) AS total FROM expenses e WHERE ${expClause}
+               GROUP BY e.category_name, (e.expense_type = 'direct') ORDER BY SUM(e.amount) DESC`, ps),
     // Discounts suppliers gave on Payment Out entries (routes/accounts.ts).
     queryOne(`SELECT COALESCE(SUM(t.discount),0) AS total FROM account_transactions t WHERE ${discClause}`, ps),
   ]);
 
   const revenue = Number(salesRow.revenue);
   const cogs = Number(cogsRow.cogs);
-  const grossProfit = revenue - cogs;
-  const expenses = Number(expRow.total);
+  const directExpenses = Number(expRow.direct);
+  const grossProfit = revenue - cogs - directExpenses;
+  const expenses = Number(expRow.indirect);
   const otherIncome = Number(discRow.total);
   const netProfit = grossProfit + otherIncome - expenses;
   const grossMargin = revenue > 0 ? (grossProfit / revenue) * 100 : 0;
@@ -417,6 +423,7 @@ router.get("/reports/profit-loss", async (req, res): Promise<void> => {
   res.json({
     revenue,
     cogs,
+    directExpenses,
     grossProfit,
     grossMargin,
     expenses,
@@ -426,7 +433,8 @@ router.get("/reports/profit-loss", async (req, res): Promise<void> => {
     salesTotal: Number(salesRow.total),
     purchases: Number(purchaseRow.purchases),
     otherIncome,
-    expensesByCategory: expByCat.map((r: any) => ({ categoryName: r.category_name, total: Number(r.total) })),
+    expensesByCategory: expByCat.filter((r: any) => !r.direct).map((r: any) => ({ categoryName: r.category_name, total: Number(r.total) })),
+    directExpensesByCategory: expByCat.filter((r: any) => r.direct).map((r: any) => ({ categoryName: r.category_name, total: Number(r.total) })),
   });
 });
 

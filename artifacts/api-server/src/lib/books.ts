@@ -75,7 +75,8 @@ interface PeriodFigures {
   purchasesTax: number;
   purchaseReturnsNet: number;
   purchaseReturnsTax: number;
-  expenses: { name: string; amount: number }[];
+  // direct = cost of making / buying the goods (before Gross Profit).
+  expenses: { name: string; amount: number; direct: boolean }[];
   expensesTotal: number;
 }
 
@@ -102,16 +103,16 @@ async function periodFigures(companyId: number, from: string, to: string): Promi
        FROM purchases WHERE company_id = $1 AND status = 'saved' AND ${GST_PURCHASE}
          AND ${IST("bill_date")} BETWEEN $2::date AND $3::date`, ps),
     pool.query(
-      `SELECT e.category_name AS name, COALESCE(SUM(e.amount), 0) AS amount FROM expenses e
+      `SELECT e.category_name AS name, (e.expense_type = 'direct') AS direct, COALESCE(SUM(e.amount), 0) AS amount FROM expenses e
        WHERE e.company_id = $1 AND ${GST_EXPENSES} AND e.date BETWEEN $2::date AND $3::date
-       GROUP BY e.category_name ORDER BY SUM(e.amount) DESC`, ps),
+       GROUP BY e.category_name, (e.expense_type = 'direct') ORDER BY SUM(e.amount) DESC`, ps),
     pool.query(
       `SELECT COALESCE(SUM(pr.grand_total - pr.total_tax), 0) AS net, COALESCE(SUM(pr.total_tax), 0) AS tax
        FROM purchase_returns pr JOIN purchases p ON p.id = pr.purchase_id AND p.${GST_PURCHASE}
        WHERE pr.company_id = $1 AND pr.status = 'saved'
          AND ${IST("pr.return_date")} BETWEEN $2::date AND $3::date`, ps),
   ]);
-  const expenses = exp.rows.map((r: any) => ({ name: r.name, amount: n(r.amount) }));
+  const expenses = exp.rows.map((r: any) => ({ name: r.name, amount: n(r.amount), direct: r.direct === true }));
   return {
     salesNet: n(sales.rows[0].net) + n(disc.rows[0].total),
     salesTax: n(sales.rows[0].tax),
@@ -230,11 +231,14 @@ export interface Line { name: string; amount: number; note?: string }
 
 function plFromPeriod(p: PeriodFigures, cogs: number, journal: LedgerBalance[]) {
   const sales = r2(p.salesNet - p.returnsNet);
-  const grossProfit = r2(sales - cogs);
+  // Direct expenses (freight inward, labour…) are part of the cost of goods.
+  const directExpenses: Line[] = p.expenses.filter((e) => e.direct).map((e) => ({ name: e.name, amount: r2(e.amount) }));
+  const directExpensesTotal = r2(directExpenses.reduce((s, l) => s + l.amount, 0));
+  const grossProfit = r2(sales - cogs - directExpensesTotal);
   const otherIncome: Line[] = journal.filter((l) => l.group === "indirect_income" && l.balance !== 0)
     .map((l) => ({ name: l.name, amount: r2(-l.balance) }));
   const expenses: Line[] = [
-    ...p.expenses.map((e) => ({ name: e.name, amount: r2(e.amount) })),
+    ...p.expenses.filter((e) => !e.direct).map((e) => ({ name: e.name, amount: r2(e.amount) })),
     ...journal.filter((l) => l.group === "indirect_expense" && l.balance !== 0).map((l) => ({ name: l.name, amount: l.balance })),
   ];
   const otherIncomeTotal = r2(otherIncome.reduce((s, l) => s + l.amount, 0));
@@ -244,6 +248,8 @@ function plFromPeriod(p: PeriodFigures, cogs: number, journal: LedgerBalance[]) 
     salesReturns: r2(p.returnsNet),
     sales,
     costOfGoodsSold: r2(cogs),
+    directExpenses,
+    directExpensesTotal,
     grossProfit,
     otherIncome,
     otherIncomeTotal,
@@ -368,7 +374,7 @@ export async function trialBalance(companyId: number, to: string, from = fyStart
   add("Sales Returns (GST)", "Sales Accounts", period.returnsNet);
   add("Purchases (GST)", "Purchase Accounts", period.purchasesNet);
   add("Purchase Returns (GST)", "Purchase Accounts", -period.purchaseReturnsNet);
-  for (const e of period.expenses) add(e.name, "Expenses", e.amount);
+  for (const e of period.expenses) add(e.name, e.direct ? "Direct Expenses" : "Indirect Expenses", e.amount);
   for (const l of ledgersPeriod) if (LEDGER_GROUPS[l.group].statement === "pl") add(l.name, LEDGER_GROUPS[l.group].label, l.balance);
 
   const debit = r2(rows.reduce((s, x) => s + x.debit, 0));

@@ -5,10 +5,12 @@
  * Shradha Oil Center ERP API
  * OpenAPI spec version: 0.1.0
  */
+import type { ExpenseType } from './expenseType';
 
 export interface ExpenseCategory {
   id: number;
   name: string;
   isActive: boolean;
+  expenseType: ExpenseType;
   createdAt: string;
 }

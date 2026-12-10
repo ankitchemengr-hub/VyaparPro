@@ -11,5 +11,7 @@ import type { ExpenseSummaryRow } from './expenseSummaryRow';
 export interface ExpenseList {
   items: Expense[];
   total: number;
+  directTotal: number;
+  indirectTotal: number;
   byCategory: ExpenseSummaryRow[];
 }

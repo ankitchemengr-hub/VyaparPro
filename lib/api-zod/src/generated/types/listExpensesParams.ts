@@ -5,9 +5,14 @@
  * Shradha Oil Center ERP API
  * OpenAPI spec version: 0.1.0
  */
+import type { ListExpensesExpenseType } from './listExpensesExpenseType';
 
 export type ListExpensesParams = {
 from?: string;
 to?: string;
 categoryId?: number;
+/**
+ * Only direct or only indirect expenses (an entry with no type counts as indirect).
+ */
+expenseType?: ListExpensesExpenseType;
 };
