@@ -100,7 +100,6 @@ export default function Catalog() {
   const [step, setStep] = useState<"mobile" | "not_found" | "found">("mobile");
   const [foundCustomer, setFoundCustomer] = useState<any>(null);
   const [nameSearch, setNameSearch] = useState("");
-  const [searchMode, setSearchMode] = useState<"mobile" | "name">("mobile");
 
   const { data: products, isLoading } = useListProducts({
     search: search || undefined,
@@ -306,12 +305,29 @@ export default function Catalog() {
 
   // Name search — alternative to mobile lookup, for when the counter/salesman
   // knows the customer's name but not their number offhand.
-  const trimmedNameSearch = nameSearch.trim();
+  // One box for both: digits are a mobile number (looked up by itself at 10
+  // digits, unknown → register), anything else searches name / code. While
+  // digits are typed the list also matches part of a saved mobile.
+  const isNumberQuery = /^[\d\s+-]+$/.test(nameSearch.trim()) && /\d/.test(nameSearch);
+  const trimmedNameSearch = isNumberQuery ? nameSearch.replace(/\D/g, "") : nameSearch.trim();
+  const onCustomerQueryChange = (v: string) => {
+    setNameSearch(v);
+    setSearchMobile("");
+    if (/^[\d\s+-]+$/.test(v.trim()) && /\d/.test(v)) {
+      let num = v.replace(/\D/g, "");
+      if (num.length === 12 && num.startsWith("91")) num = num.slice(2);
+      num = num.slice(0, 10);
+      setMobileInput(num);
+      if (num.length === 10) setSearchMobile(num);
+    } else {
+      setMobileInput("");
+    }
+  };
   const { data: nameSearchResults, isFetching: isNameSearching } = useListEntities(
     { type: "customer", search: trimmedNameSearch },
     {
       query: {
-        enabled: trimmedNameSearch.length >= 2,
+        enabled: trimmedNameSearch.length >= (isNumberQuery ? 3 : 2),
         queryKey: getListEntitiesQueryKey({ type: "customer", search: trimmedNameSearch }),
       },
     },
@@ -419,7 +435,6 @@ const proceedToOrderWithCustomer = (customer: any) => {
     setStep("mobile");
     setFoundCustomer(null);
     setNameSearch("");
-    setSearchMode("mobile");
     newCustomerForm.reset({ name: "", mobile: "", gstin: "", address: "", city: "", state: "Maharashtra", pricingTier: "retail", assignedSalesmanId: "" });
     setTimeout(() => setShowCustomerDialog(true), 200);
   };
@@ -959,7 +974,7 @@ const proceedToOrderWithCustomer = (customer: any) => {
               <DialogHeader>
                 <DialogTitle className="flex items-center gap-2">
                   <Phone className="w-5 h-5 text-primary" />
-                  Customer Mobile Number
+                  Select Customer
                 </DialogTitle>
               </DialogHeader>
               <div className="space-y-4 pt-2">
@@ -967,45 +982,30 @@ const proceedToOrderWithCustomer = (customer: any) => {
                   Search by name or mobile number, or register a new customer.
                 </p>
 
-                <div className="grid grid-cols-2 gap-2">
-                  <Button
-                    type="button"
-                    variant={searchMode === "mobile" ? "default" : "outline"}
-                    size="sm"
-                    onClick={() => setSearchMode("mobile")}
-                    data-testid="button-search-mode-mobile"
-                  >
-                    By Mobile
-                  </Button>
-                  <Button
-                    type="button"
-                    variant={searchMode === "name" ? "default" : "outline"}
-                    size="sm"
-                    onClick={() => setSearchMode("name")}
-                    data-testid="button-search-mode-name"
-                  >
-                    By Name
-                  </Button>
-                </div>
-
-                {searchMode === "mobile" ? (
-                  <div className="space-y-2">
-                    <Label htmlFor="mobile-input">Mobile Number</Label>
-                    <div className="flex gap-2">
+                <div className="space-y-2">
+                  <Label htmlFor="customer-search-input">Mobile Number or Name</Label>
+                  <div className="flex gap-2">
+                    <div className="relative flex-1">
+                      <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                       <Input
-                        id="mobile-input"
-                        data-testid="input-customer-mobile"
-                        placeholder="10-digit mobile number"
-                        value={mobileInput}
-                        maxLength={10}
-                        onChange={(e) => {
-                          const v = e.target.value.replace(/\D/g, "");
-                          setMobileInput(v);
-                          setSearchMobile("");
+                        id="customer-search-input"
+                        data-testid="input-customer-search"
+                        placeholder="Type mobile number or name"
+                        value={nameSearch}
+                        autoFocus
+                        autoComplete="off"
+                        onChange={(e) => onCustomerQueryChange(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key !== "Enter") return;
+                          e.preventDefault();
+                          if (isNumberQuery && mobileInput.length === 10) { handleMobileLookup(); return; }
+                          const first = nameSearchResults?.[0];
+                          if (first) { setFoundCustomer(first); setStep("found"); }
                         }}
-                        onKeyDown={(e) => { if (e.key === "Enter") handleMobileLookup(); }}
-                        className="text-lg tracking-wider font-mono"
+                        className={`pl-8 text-lg ${isNumberQuery ? "tracking-wider font-mono" : ""}`}
                       />
+                    </div>
+                    {isNumberQuery && (
                       <Button
                         onClick={handleMobileLookup}
                         disabled={mobileInput.length !== 10 || isLooking}
@@ -1013,52 +1013,44 @@ const proceedToOrderWithCustomer = (customer: any) => {
                       >
                         {isLooking ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
                       </Button>
-                    </div>
-                    {mobileInput.length > 0 && mobileInput.length < 10 && (
-                      <p className="text-xs text-muted-foreground">{10 - mobileInput.length} more digits needed</p>
                     )}
                   </div>
-                ) : (
-                  <div className="space-y-2">
-                    <Label htmlFor="name-search-input">Customer Name</Label>
-                    <div className="relative">
-                      <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                      <Input
-                        id="name-search-input"
-                        data-testid="input-customer-name-search"
-                        placeholder="Start typing a name..."
-                        value={nameSearch}
-                        onChange={(e) => setNameSearch(e.target.value)}
-                        className="pl-8"
-                      />
+                  {isNumberQuery && mobileInput.length > 0 && mobileInput.length < 10 && (
+                    <p className="text-xs text-muted-foreground" data-testid="text-mobile-digits-left">
+                      {10 - mobileInput.length} more digit{10 - mobileInput.length === 1 ? "" : "s"} for a new number, or pick a customer below
+                    </p>
+                  )}
+                  {!nameSearch.trim() && (
+                    <p className="text-xs text-muted-foreground">Type a mobile number or a name — no need to choose which.</p>
+                  )}
+                  {trimmedNameSearch.length >= (isNumberQuery ? 3 : 2) && (
+                    <div className="border rounded-md max-h-40 overflow-y-auto divide-y">
+                      {isNameSearching ? (
+                        <div className="flex items-center justify-center py-3 text-muted-foreground">
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        </div>
+                      ) : nameSearchResults && nameSearchResults.length > 0 ? (
+                        nameSearchResults.map((entity: any) => (
+                          <button
+                            key={entity.id}
+                            type="button"
+                            data-testid={`option-customer-${entity.id}`}
+                            className="option-row w-full flex items-center gap-2 px-3 py-2 text-left text-sm transition-colors"
+                            onClick={() => { setFoundCustomer(entity); setStep("found"); }}
+                          >
+                            <User className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                            <span className="font-medium">{entity.name}</span>
+                            {entity.mobile && <span className="text-muted-foreground">({entity.mobile})</span>}
+                          </button>
+                        ))
+                      ) : (
+                        <p className="text-xs text-muted-foreground text-center py-3">
+                          {isNumberQuery ? "No saved customer with this number yet." : `No customers match "${trimmedNameSearch}"`}
+                        </p>
+                      )}
                     </div>
-                    {trimmedNameSearch.length >= 2 && (
-                      <div className="border rounded-md max-h-40 overflow-y-auto divide-y">
-                        {isNameSearching ? (
-                          <div className="flex items-center justify-center py-3 text-muted-foreground">
-                            <Loader2 className="w-4 h-4 animate-spin" />
-                          </div>
-                        ) : nameSearchResults && nameSearchResults.length > 0 ? (
-                          nameSearchResults.map((entity: any) => (
-                            <button
-                              key={entity.id}
-                              type="button"
-                              data-testid={`option-customer-${entity.id}`}
-                              className="option-row w-full flex items-center gap-2 px-3 py-2 text-left text-sm transition-colors"
-                              onClick={() => { setFoundCustomer(entity); setStep("found"); }}
-                            >
-                              <User className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-                              <span className="font-medium">{entity.name}</span>
-                              {entity.mobile && <span className="text-muted-foreground">({entity.mobile})</span>}
-                            </button>
-                          ))
-                        ) : (
-                          <p className="text-xs text-muted-foreground text-center py-3">No customers match "{trimmedNameSearch}"</p>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
+                  )}
+                </div>
 
                 <Button variant="outline" className="w-full" onClick={() => proceedToOrderWithCustomer(null)}>
                   Skip — Walk-in / Cash Customer

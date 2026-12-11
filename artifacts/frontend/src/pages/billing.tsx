@@ -2093,7 +2093,6 @@ function CustomerSearchDialog({
   onSelect: (customer: any) => void;
 }) {
   const { toast } = useToast();
-  const [searchMode, setSearchMode] = useState<"mobile" | "name">("mobile");
   const [mobileInput, setMobileInput] = useState("");
   const [searchMobile, setSearchMobile] = useState("");
   const [nameInput, setNameInput] = useState("");
@@ -2104,7 +2103,6 @@ function CustomerSearchDialog({
   });
 
   const reset = () => {
-    setSearchMode("mobile");
     setMobileInput(""); setSearchMobile(""); setNameInput(""); setStep("mobile"); setFoundCustomer(null);
     setNewCustomer({ name: "", gstin: "", address: "", city: "", state: "Maharashtra", pinCode: "", pricingTier: "retail" });
   };
@@ -2128,12 +2126,30 @@ function CustomerSearchDialog({
     setSearchMobile(mobileInput);
   };
 
+  // One box for both: digits are a mobile number (looked up by itself at 10
+  // digits, unknown → register), anything else searches name / code. The
+  // list also matches part of a mobile number while digits are typed.
+  const isNumberQuery = /^[\d\s+-]+$/.test(nameInput.trim()) && /\d/.test(nameInput);
+  const onQueryChange = (v: string) => {
+    setNameInput(v);
+    setSearchMobile("");
+    if (/^[\d\s+-]+$/.test(v.trim()) && /\d/.test(v)) {
+      let num = v.replace(/\D/g, "");
+      if (num.length === 12 && num.startsWith("91")) num = num.slice(2);
+      num = num.slice(0, 10);
+      setMobileInput(num);
+      if (num.length === 10) setSearchMobile(num);
+    } else {
+      setMobileInput("");
+    }
+  };
   const debouncedName = useDebounced(nameInput, 250);
-  const nameSearchParams = { type: "customer" as const, search: debouncedName.trim() };
+  const nameSearchTerm = /^[\d\s+-]+$/.test(debouncedName.trim()) ? debouncedName.replace(/\D/g, "") : debouncedName.trim();
+  const nameSearchParams = { type: "customer" as const, search: nameSearchTerm };
   const { data: nameMatches = [], isFetching: isNameSearching } = useListEntities(nameSearchParams, {
     query: {
       queryKey: getListEntitiesQueryKey(nameSearchParams),
-      enabled: searchMode === "name" && debouncedName.trim().length >= 1,
+      enabled: nameSearchTerm.length >= (isNumberQuery ? 3 : 1),
     },
   });
 
@@ -2173,52 +2189,17 @@ function CustomerSearchDialog({
 
         {step === "mobile" && (
           <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-2">
-              <Button
-                type="button"
-                variant={searchMode === "mobile" ? "default" : "outline"}
-                size="sm"
-                onClick={() => setSearchMode("mobile")}
-                data-testid="button-search-mode-mobile"
-              >
-                By Mobile
-              </Button>
-              <Button
-                type="button"
-                variant={searchMode === "name" ? "default" : "outline"}
-                size="sm"
-                onClick={() => setSearchMode("name")}
-                data-testid="button-search-mode-name"
-              >
-                By Name
-              </Button>
-            </div>
-
-            {searchMode === "mobile" ? (
+            <div className="space-y-2">
               <div className="flex gap-2">
                 <Input
-                  placeholder="10-digit mobile number"
-                  value={mobileInput}
-                  maxLength={10}
-                  autoFocus
-                  onChange={(e) => { setMobileInput(e.target.value.replace(/\D/g, "")); setSearchMobile(""); }}
-                  onKeyDown={(e) => { if (e.key === "Enter") handleLookup(); }}
-                  className="font-mono tracking-wider"
-                  data-testid="input-customer-search-mobile"
-                />
-                <Button onClick={handleLookup} disabled={mobileInput.length !== 10 || isLooking} data-testid="button-lookup-customer">
-                  {isLooking ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
-                </Button>
-              </div>
-            ) : (
-              <div className="space-y-2">
-                <Input
-                  placeholder="Type customer name or code..."
+                  placeholder="Mobile number or customer name"
                   value={nameInput}
-                  onChange={(e) => setNameInput(e.target.value)}
+                  onChange={(e) => onQueryChange(e.target.value)}
                   autoFocus
                   autoComplete="off"
-                  data-testid="input-customer-search-name"
+                  inputMode="text"
+                  className={isNumberQuery ? "font-mono tracking-wider" : undefined}
+                  data-testid="input-customer-search"
                   role="combobox"
                   aria-expanded={nameMatches.length > 0}
                   aria-activedescendant={nameMatches[custActiveIdx] ? `option-customer-${nameMatches[custActiveIdx].id}` : undefined}
@@ -2230,48 +2211,65 @@ function CustomerSearchDialog({
                       e.preventDefault();
                       setCustActiveIdx((i) => Math.max(i - 1, 0));
                     } else if (e.key === "Enter") {
+                      e.preventDefault();
+                      if (isNumberQuery && mobileInput.length === 10) { handleLookup(); return; }
                       const pick = nameMatches[custActiveIdx];
-                      if (pick) { e.preventDefault(); onSelect(pick); reset(); }
+                      if (pick) { onSelect(pick); reset(); }
                     }
                   }}
                 />
-                <div ref={nameListRef} className="max-h-60 overflow-y-auto space-y-1" role="listbox">
-                  {isNameSearching ? (
-                    <div className="p-3 text-sm text-muted-foreground flex items-center gap-2">
-                      <Loader2 className="w-4 h-4 animate-spin" /> Searching...
-                    </div>
-                  ) : nameInput.trim().length < 1 ? (
-                    <div className="p-3 text-sm text-muted-foreground">Start typing to search customers.</div>
-                  ) : nameMatches.length === 0 ? (
-                    <div className="p-3 text-sm text-muted-foreground">No matching customer.</div>
-                  ) : (
-                    nameMatches.map((c: any, idx: number) => {
-                      const active = idx === custActiveIdx;
-                      return (
-                        <button
-                          type="button"
-                          key={c.id}
-                          id={`option-customer-${c.id}`}
-                          role="option"
-                          aria-selected={active}
-                          data-active={active}
-                          onClick={() => { onSelect(c); reset(); }}
-                          onMouseEnter={() => setCustActiveIdx(idx)}
-                          className="option-row w-full text-left px-3 py-2 rounded-md border text-sm"
-                          data-testid={`option-customer-${c.id}`}
-                        >
-                          <div className="font-medium">{c.name}</div>
-                          <div className="text-xs text-muted-foreground">
-                            {c.mobile}
-                            {c.code && <span className="ml-1.5 font-mono">· #{c.code}</span>}
-                          </div>
-                        </button>
-                      );
-                    })
-                  )}
-                </div>
+                {isNumberQuery && (
+                  <Button onClick={handleLookup} disabled={mobileInput.length !== 10 || isLooking} data-testid="button-lookup-customer">
+                    {isLooking ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
+                  </Button>
+                )}
               </div>
-            )}
+              {isNumberQuery && mobileInput.length > 0 && mobileInput.length < 10 && (
+                <p className="text-xs text-muted-foreground" data-testid="text-mobile-digits-left">
+                  {10 - mobileInput.length} more digit{10 - mobileInput.length === 1 ? "" : "s"} for a new number, or pick a customer below
+                </p>
+              )}
+              {isNumberQuery && mobileInput.length === 10 && isLooking && (
+                <p className="text-xs text-muted-foreground flex items-center gap-1"><Loader2 className="w-3 h-3 animate-spin" /> Looking up {mobileInput}…</p>
+              )}
+              <div ref={nameListRef} className="max-h-60 overflow-y-auto space-y-1" role="listbox">
+                {isNameSearching ? (
+                  <div className="p-3 text-sm text-muted-foreground flex items-center gap-2">
+                    <Loader2 className="w-4 h-4 animate-spin" /> Searching...
+                  </div>
+                ) : nameInput.trim().length < 1 ? (
+                  <div className="p-3 text-sm text-muted-foreground">Type a mobile number or a name — no need to choose which.</div>
+                ) : nameMatches.length === 0 ? (
+                  isNumberQuery
+                    ? (mobileInput.length < 3 ? null : <div className="p-3 text-sm text-muted-foreground">No saved customer with this number yet.</div>)
+                    : <div className="p-3 text-sm text-muted-foreground">No matching customer.</div>
+                ) : (
+                  nameMatches.map((c: any, idx: number) => {
+                    const active = idx === custActiveIdx;
+                    return (
+                      <button
+                        type="button"
+                        key={c.id}
+                        id={`option-customer-${c.id}`}
+                        role="option"
+                        aria-selected={active}
+                        data-active={active}
+                        onClick={() => { onSelect(c); reset(); }}
+                        onMouseEnter={() => setCustActiveIdx(idx)}
+                        className="option-row w-full text-left px-3 py-2 rounded-md border text-sm"
+                        data-testid={`option-customer-${c.id}`}
+                      >
+                        <div className="font-medium">{c.name}</div>
+                        <div className="text-xs text-muted-foreground">
+                          {c.mobile}
+                          {c.code && <span className="ml-1.5 font-mono">· #{c.code}</span>}
+                        </div>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            </div>
             <Button variant="outline" className="w-full" onClick={() => onSelect(null)} data-testid="button-select-walkin">
               Walk-in / Cash Customer
             </Button>
