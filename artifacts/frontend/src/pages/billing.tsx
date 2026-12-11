@@ -1219,17 +1219,17 @@ export default function Billing() {
           Held {heldBills.length}
         </button>
       )}
-      {items.length > 0 && (
-        <button
-          type="button"
-          onClick={holdBill}
-          className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold text-muted-foreground hover:bg-muted"
-          title="Hold this bill and start a new one"
-          data-testid="button-hold-bill"
-        >
-          <PauseCircle className="h-3.5 w-3.5" /> Hold
-        </button>
-      )}
+      {/* Always shown so it's easy to find; works once the bill has an item. */}
+      <button
+        type="button"
+        onClick={holdBill}
+        disabled={items.length === 0}
+        className="inline-flex items-center gap-1 rounded-full border border-amber-400 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-40 disabled:cursor-not-allowed dark:bg-amber-900/30 dark:text-amber-100"
+        title={items.length === 0 ? "Add an item, then Hold parks this bill" : "Hold this bill and start a new one"}
+        data-testid="button-hold-bill"
+      >
+        <PauseCircle className="h-3.5 w-3.5" /> Hold
+      </button>
     </div>
   ) : <div className="ml-auto" />;
   const totalQtyAll = items.reduce((s, i) => s + billedUnits(i), 0);
@@ -1883,9 +1883,7 @@ export default function Billing() {
             <Button variant="outline" className="w-full" onClick={exitBilling} data-testid="button-back-to-catalog">
               <ArrowLeft className="w-4 h-4 mr-2" /> {isEditMode ? "Back to Invoices" : "Back to Catalog"}
             </Button>
-            {canHold && (items.length > 0 || heldBills.length > 0) && (
-              <div className="flex justify-center">{holdControls}</div>
-            )}
+            {canHold && <div className="flex justify-center">{holdControls}</div>}
           </div>
         </div>
       </div>
