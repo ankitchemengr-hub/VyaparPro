@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useListWorkers } from "@workspace/api-client-react";
 import { useAuth } from "@/contexts/use-auth";
+import { useRoleFeature, FEATURE_MATERIAL_RECEIVE } from "@/lib/permissions";
 import { useToast } from "@/hooks/use-toast";
 import { shareInvoiceImage } from "@/lib/share-invoice";
 import { Badge } from "@/components/ui/badge";
@@ -197,8 +198,12 @@ async function shareJobCards(list: JobCard[]): Promise<"shared" | "downloaded"> 
 }
 
 export function JobCards() {
-  const { hasRole } = useAuth();
+  const { hasRole, user } = useAuth();
+  const allows = useRoleFeature();
+  // Plan / photo: admin and manufacturing. "Made" entry: also a store user
+  // allowed Production Received.
   const canEdit = hasRole(["admin", "super_admin", "manufacturing"]);
+  const canMake = canEdit || (user?.role === "store" && allows(FEATURE_MATERIAL_RECEIVE));
   const [date, setDate] = useState(istToday());
   const [search, setSearch] = useState("");
   const [showAll, setShowAll] = useState(false);
@@ -396,7 +401,7 @@ export function JobCards() {
         </div>
       )}
 
-      <JobCardDialog card={open} date={date} canEdit={canEdit} onClose={() => setOpenId(null)} />
+      <JobCardDialog card={open} date={date} canEdit={canEdit} canMake={canMake} onClose={() => setOpenId(null)} />
     </div>
   );
 }
@@ -410,7 +415,7 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
-function JobCardDialog({ card, date, canEdit, onClose }: { card: JobCard | null; date: string; canEdit: boolean; onClose: () => void }) {
+function JobCardDialog({ card, date, canEdit, canMake, onClose }: { card: JobCard | null; date: string; canEdit: boolean; canMake: boolean; onClose: () => void }) {
   const { data: workers } = useListWorkers({});
   const queryClient = useQueryClient();
   const { toast } = useToast();
@@ -632,7 +637,7 @@ function JobCardDialog({ card, date, canEdit, onClose }: { card: JobCard | null;
                 ))}
               </div>
             )}
-            {canEdit && (
+            {canMake && (
               <div className="rounded-md border bg-muted/30 p-2 space-y-2">
                 <div className="grid grid-cols-2 gap-2">
                   <div>

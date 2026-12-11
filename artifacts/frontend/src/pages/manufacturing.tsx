@@ -88,6 +88,7 @@ import { GodownsTab } from "@/components/godowns-tab";
 import { BomDialog } from "@/components/bom-dialog";
 import { InfoTip } from "@/components/info-tip";
 import { JobCards } from "@/components/job-cards";
+import { useRoleFeature, FEATURE_MATERIAL_RECEIVE } from "@/lib/permissions";
 
 // Five cards first; a card opens its screen (?s=workload, ?s=assemble, …) and
 // Back returns to the cards (phone back works too).
@@ -147,10 +148,17 @@ function ManufacturingGuide({ open, onOpenChange }: { open: boolean; onOpenChang
   );
 }
 
+// A store user (allowed "Production Received") gets the Job Cards only.
+const STORE_SECTIONS: SectionKey[] = ["jobcards"];
+
 export default function Manufacturing() {
   const [, setLocation] = useLocation();
+  const { user } = useAuth();
+  const allows = useRoleFeature();
+  const isStore = user?.role === "store";
+  const sections = isStore ? SECTIONS.filter((c) => STORE_SECTIONS.includes(c.key)) : SECTIONS;
   const section = new URLSearchParams(useSearch()).get("s");
-  const current = SECTIONS.find((c) => c.key === section);
+  const current = sections.find((c) => c.key === section);
   // Lifted state so Workload can deep-link into Assemble Item with a
   // specific BOM pre-selected.
   const [pendingAssembleBomId, setPendingAssembleBomId] = useState<string>("");
@@ -197,9 +205,14 @@ export default function Manufacturing() {
       </div>
       <ManufacturingGuide open={guideOpen} onOpenChange={setGuideOpen} />
 
+      {isStore && !allows(FEATURE_MATERIAL_RECEIVE) ? (
+        <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground" data-testid="manufacturing-store-blocked">
+          Ask the admin to switch on <b>Production Received</b> for your login (User Accounts → Edit user) to see Job Cards and enter goods made.
+        </div>
+      ) : <>
       {!current && (
         <div className="grid gap-3 sm:grid-cols-2 print:hidden">
-          {SECTIONS.map((c) => (
+          {sections.map((c) => (
             <button
               key={c.key}
               type="button"
@@ -241,6 +254,7 @@ export default function Manufacturing() {
           {current.key === "jobcards" && <JobCards />}
         </>
       )}
+      </>}
     </div>
   );
 }

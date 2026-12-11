@@ -91,6 +91,9 @@ export const moduleNavItems: NavItem[] = [
   { name: "Accounts", href: "/accounts", icon: Wallet, roles: ["admin", "accountant"], description: "Bank and cash accounts" },
   { name: "Rewards", href: "/rewards", plan: "rewards", icon: Award, roles: ["admin", "customer"], description: "Volume reward schemes" },
   { name: "Manufacturing", href: "/manufacturing", plan: "manufacturing", icon: Factory, roles: ["admin", "manufacturing"], description: "Production workload" },
+  // A store user allowed "Production Received" (User Accounts switch or
+  // Settings → Permissions) sees the Job Cards and records what was made.
+  { name: "Manufacturing", href: "/manufacturing", plan: "manufacturing", icon: Factory, roles: ["store"], feature: "material_receive", description: "Job Cards — see what to make and enter goods made into stock" },
   { name: "Bill of Materials", href: "/bom", plan: "manufacturing", icon: FileText, roles: ["admin"], description: "BOM master" },
   { name: "Auto Manufacturing", href: "/auto-manufacture", plan: "manufacturing", icon: Factory, roles: ["admin"], description: "Made products never go negative on sale; fix existing negative stock" },
   { name: "Purchases", href: "/purchases", icon: Truck, roles: ["admin", "accountant", "gst_accountant", "store"], description: "Purchase bills" },

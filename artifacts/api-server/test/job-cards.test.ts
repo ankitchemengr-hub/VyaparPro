@@ -58,7 +58,7 @@ before(async () => {
   await new Promise((r) => server.once("listening", r));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   await pool.query(`INSERT INTO companies (id, name) VALUES ($1, $2)`, [A, `Job Card Test ${RUN}`]);
-  for (const role of ["admin", "manufacturing", "accountant"]) {
+  for (const role of ["admin", "manufacturing", "accountant", "store"]) {
     const u = await one(
       `INSERT INTO users (username, password_hash, name, role, company_id, is_active) VALUES ($1, 'x', $2, $3, $4, true) RETURNING id`,
       [`${role}-jc-${RUN}`, `${role} jc`, role, A],
@@ -235,4 +235,18 @@ test("each job card has a number from the Job Card series and a date; it closes 
   assert.notEqual(again, gear.jobNo, "a new need opens a new number");
   const closed = await one(`SELECT COUNT(*)::int AS n FROM job_cards WHERE company_id = $1 AND product_id = $2 AND closed_at IS NOT NULL`, [A, ids.fin2]);
   assert.equal(closed.n, 1);
+});
+
+test("a store user allowed Production Received sees Job Cards and enters Made; plan stays closed", async () => {
+  assert.equal((await call("store", "GET", `/manufacturing/job-cards?date=${todayIst()}`)).status, 403, "not allowed yet");
+  assert.equal((await call("store", "POST", `/manufacturing/job-cards/${ids.fin}/ready`, { qty: 2, workerId: ids.ram })).status, 403);
+
+  await pool.query(`UPDATE users SET can_receive_production = true WHERE username = $1`, [`store-jc-${RUN}`]);
+  const c = await card("store");
+  assert.ok(c, "job card listed for the store user");
+  const before = await stock(ids.fin);
+  const r = await call("store", "POST", `/manufacturing/job-cards/${ids.fin}/ready`, { qty: 2, workerId: ids.ram });
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  assert.equal(await stock(ids.fin), before + 2);
+  assert.equal((await call("store", "PUT", `/manufacturing/job-cards/${ids.fin}/plan`, { targetQty: 5 })).status, 403, "plan is admin/manufacturing only");
 });

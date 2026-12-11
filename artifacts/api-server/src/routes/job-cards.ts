@@ -6,6 +6,7 @@ import { todayIst } from "../lib/books";
 import { runAssembly } from "../lib/assemble-run";
 import { buildProductImageUrl } from "../lib/product-image";
 import { generateSeriesNumber } from "../lib/number-series";
+import { userAllows, ROLE_FEATURES } from "../lib/role-permission";
 
 // Job Cards (Manufacturing → Job Cards). Every product that has a BOM gets a
 // job card. For a day, a card shows:
@@ -26,6 +27,13 @@ const router: IRouter = Router();
 
 const READ_ROLES = new Set(["admin", "super_admin", "manufacturing", "accountant"]);
 const WRITE_ROLES = new Set(["admin", "super_admin", "manufacturing"]);
+// A store user allowed "Production Received" (User Accounts switch or
+// Settings → Permissions) sees the job cards and records goods made.
+async function storeMayMake(req: any): Promise<boolean> {
+  const session = req.session;
+  if (session?.role !== "store") return false;
+  return userAllows(getCompanyId(req), session, ROLE_FEATURES.materialReceive);
+}
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
 
@@ -85,7 +93,7 @@ async function syncJobCards(companyId: number, want: { productId: number; open: 
 
 // GET /manufacturing/job-cards?date=YYYY-MM-DD
 router.get("/manufacturing/job-cards", async (req, res): Promise<void> => {
-  if (!allowed(req, res, READ_ROLES)) return;
+  if (!(await storeMayMake(req)) && !allowed(req, res, READ_ROLES)) return;
   const companyId = getCompanyId(req);
   const date = DATE_RE.test(String(req.query.date ?? "")) ? String(req.query.date) : todayIst();
   try {
@@ -376,7 +384,7 @@ router.put("/manufacturing/job-cards/:productId/plan", async (req, res): Promise
 // POST /manufacturing/job-cards/:productId/ready { qty, workerId, date? }
 // Records qty made: an Assemble run of qty / BOM output batches.
 router.post("/manufacturing/job-cards/:productId/ready", async (req, res): Promise<void> => {
-  if (!allowed(req, res, WRITE_ROLES)) return;
+  if (!(await storeMayMake(req)) && !allowed(req, res, WRITE_ROLES)) return;
   const companyId = getCompanyId(req);
   const productId = Number(req.params.productId);
   const qty = r3(Number(req.body?.qty));
