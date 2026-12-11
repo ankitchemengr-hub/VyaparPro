@@ -46,10 +46,12 @@ import {
   Eye,
   EyeOff,
   Clock,
+  Pencil,
 } from "lucide-react";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { usePlan } from "@/lib/plan";
 import { OnboardingChecklist } from "@/components/onboarding-checklist";
+import { QuickStockDialog, type QuickStockItem } from "@/components/quick-stock-dialog";
 
 // Fixed, colorblind-validated categorical order (see index.css --stock-pie-*)
 // — never cycled arbitrarily, so a given slot always sits next to the same
@@ -504,6 +506,8 @@ export default function Dashboard() {
   const [showGrowthDetails, setShowGrowthDetails] = React.useState(false);
   const [showWorkload, setShowWorkload] = React.useState(false);
   const [showLowStock, setShowLowStock] = React.useState(false);
+  // Tapping a low-stock row opens a quick "actual stock in hand" box.
+  const [stockFix, setStockFix] = React.useState<QuickStockItem | null>(null);
 
   if (!isAdmin) {
     // Dashboard is admin only. Anyone else landing on "/" (direct URL,
@@ -622,20 +626,33 @@ export default function Dashboard() {
     ) : (
       <div className="divide-y rounded-lg border overflow-hidden max-h-72 overflow-y-auto">
         {items.map((a: any) => (
-          // Name on its own full-width line, the quantities under it.
-          <div key={a.id} className="px-3 py-2 text-sm" data-testid={`low-stock-item-${a.id}`}>
-            <div className="font-medium leading-snug break-words">{a.name}</div>
-            <div className="mt-0.5 text-xs text-muted-foreground">
-              Stock <span className="font-mono font-semibold text-destructive">{a.currentStock} {a.unit}</span>
-              {" · "}Min <span className="font-mono">{a.minStockThreshold} {a.unit}</span>
-            </div>
-          </div>
+          // Name on its own full-width line, the quantities under it. Tap the
+          // row to type the stock actually in hand.
+          <button
+            type="button"
+            key={a.id}
+            onClick={() => setStockFix({ id: a.id, name: a.name, unit: a.unit, currentStock: Number(a.currentStock), minStockThreshold: Number(a.minStockThreshold) })}
+            className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-muted/60 focus-visible:outline-none focus-visible:bg-muted/60"
+            data-testid={`low-stock-item-${a.id}`}
+          >
+            <span className="min-w-0 flex-1">
+              <span className="block font-medium leading-snug break-words">{a.name}</span>
+              <span className="mt-0.5 block text-xs text-muted-foreground">
+                Stock <span className="font-mono font-semibold text-destructive">{a.currentStock} {a.unit}</span>
+                {" · "}Min <span className="font-mono">{a.minStockThreshold} {a.unit}</span>
+              </span>
+            </span>
+            <span className="flex shrink-0 items-center gap-1 rounded-md border px-2 py-1 text-xs text-primary">
+              <Pencil className="h-3 w-3" />Fix
+            </span>
+          </button>
         ))}
       </div>
     );
 
   return (
     <div className="space-y-6">
+      <QuickStockDialog item={stockFix} onClose={() => setStockFix(null)} />
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Dashboard</h1>
