@@ -51,6 +51,7 @@ import {
 } from "lucide-react";
 import { CashReceiptDialog } from "@/components/cash-receipt-dialog";
 import { useAuth } from "@/contexts/use-auth";
+import { SetBalanceDialog, type SetBalanceAccount } from "@/components/set-balance-dialog";
 
 const formatRs = (n: number) =>
   new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(n);
@@ -66,6 +67,7 @@ export default function CashBookPage() {
   const [collectFrom, setCollectFrom] = useState<SalesmanCashSummary | null>(null);
   const [receiptTxn, setReceiptTxn] = useState<AccountTransaction | null>(null);
   const [editTxn, setEditTxn] = useState<AccountTransaction | null>(null);
+  const [setBalanceFor, setSetBalanceFor] = useState<SetBalanceAccount | null>(null);
   const [search, setSearch] = useState("");
 
   const salesmen = data?.salesmen ?? [];
@@ -208,7 +210,22 @@ export default function CashBookPage() {
                           </Badge>
                         </TableCell>
                         <TableCell className="text-right font-semibold tabular-nums">
-                          {formatRs(Number(a.currentBalance))}
+                          <div className="flex items-center justify-end gap-1">
+                            {formatRs(Number(a.currentBalance))}
+                            {isAdmin && (
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-7 w-7 text-primary"
+                                onClick={() => setSetBalanceFor({ id: a.id, name: a.name, type: a.type, currentBalance: a.currentBalance })}
+                                title="Set balance — type the money you actually have"
+                                aria-label={`Set balance of ${a.name}`}
+                                data-testid={`button-set-balance-${a.id}`}
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </Button>
+                            )}
+                          </div>
                         </TableCell>
                       </TableRow>
                     );
@@ -356,6 +373,7 @@ export default function CashBookPage() {
         onClose={() => setCollectFrom(null)}
       />
 
+      <SetBalanceDialog account={setBalanceFor} onClose={() => setSetBalanceFor(null)} />
       <CashReceiptDialog
         txn={receiptTxn}
         onClose={() => setReceiptTxn(null)}

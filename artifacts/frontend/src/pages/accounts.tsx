@@ -27,8 +27,9 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
 import {
-  Wallet, Smartphone, Landmark, Plus, Pencil, Trash2, Loader2, ArrowLeftRight,
+  Wallet, Smartphone, Landmark, Plus, Pencil, Trash2, Loader2, ArrowLeftRight, Scale,
 } from "lucide-react";
+import { SetBalanceDialog, type SetBalanceAccount } from "@/components/set-balance-dialog";
 
 type AccountType = "cash" | "upi" | "bank";
 
@@ -46,6 +47,7 @@ export default function AccountsPage() {
   const [editing, setEditing] = useState<Account | null>(null);
   const [open, setOpen] = useState(false);
   const [transferOpen, setTransferOpen] = useState(false);
+  const [setBalanceFor, setSetBalanceFor] = useState<SetBalanceAccount | null>(null);
 
   const handleNew = () => {
     setEditing(null);
@@ -124,7 +126,7 @@ export default function AccountsPage() {
                   <TableHead className="text-right">Opening Balance</TableHead>
                   <TableHead className="text-right">Current Balance</TableHead>
                   <TableHead>Status</TableHead>
-                  <TableHead className="w-24"></TableHead>
+                  <TableHead className="w-40"></TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -145,9 +147,23 @@ export default function AccountsPage() {
                         {a.isActive ? <Badge variant="secondary">Active</Badge> : <Badge variant="outline">Inactive</Badge>}
                       </TableCell>
                       <TableCell>
-                        <Button variant="ghost" size="icon" onClick={() => handleEdit(a)} data-testid={`button-edit-account-${a.id}`}>
-                          <Pencil className="w-4 h-4" />
-                        </Button>
+                        <div className="flex items-center justify-end gap-1">
+                          {a.isActive && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="h-8 gap-1 whitespace-nowrap"
+                              onClick={() => setSetBalanceFor({ id: a.id, name: a.name, type: a.type, currentBalance: a.currentBalance })}
+                              title="Type the money you actually have — the difference is adjusted"
+                              data-testid={`button-set-balance-${a.id}`}
+                            >
+                              <Scale className="w-3.5 h-3.5" />Set balance
+                            </Button>
+                          )}
+                          <Button variant="ghost" size="icon" onClick={() => handleEdit(a)} title="Edit account" data-testid={`button-edit-account-${a.id}`}>
+                            <Pencil className="w-4 h-4" />
+                          </Button>
+                        </div>
                       </TableCell>
                     </TableRow>
                   );
@@ -160,6 +176,7 @@ export default function AccountsPage() {
 
       <AccountDialog open={open} onOpenChange={setOpen} editing={editing} />
       <TransferDialog open={transferOpen} onOpenChange={setTransferOpen} accounts={accounts ?? []} />
+      <SetBalanceDialog account={setBalanceFor} onClose={() => setSetBalanceFor(null)} />
     </div>
   );
 }

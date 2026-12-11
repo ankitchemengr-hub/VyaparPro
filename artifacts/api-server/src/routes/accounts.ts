@@ -805,6 +805,82 @@ router.patch("/account-transactions/:id", async (req, res): Promise<void> => {
   }
 });
 
+// POST /accounts/:id/set-balance — "I have exactly this much now": the
+// account's balance is set to the counted amount and the difference (+ or −)
+// is written to the Cash Book as one "Balance Adjustment" entry, so the
+// history still adds up and the entry can be edited later like any other.
+// Not a party payment: no customer / vendor balance moves.
+router.post("/accounts/:id/set-balance", async (req, res): Promise<void> => {
+  if (!requireFinancialWrite(req, res)) return;
+  const accountId = Number(req.params.id);
+  const { actualBalance, notes } = req.body ?? {};
+  if (!Number.isInteger(accountId) || accountId <= 0 ||
+      typeof actualBalance !== "number" || !Number.isFinite(actualBalance) || Math.abs(actualBalance) > 1e12) {
+    res.status(400).json({ error: "Enter the actual balance as a number" });
+    return;
+  }
+  if (notes != null && (typeof notes !== "string" || notes.length > 500)) {
+    res.status(400).json({ error: "Note is too long" });
+    return;
+  }
+  const target = Math.round(actualBalance * 100) / 100;
+  const session = (req as any).session;
+  const companyId = getCompanyId(req);
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN TRANSACTION ISOLATION LEVEL SERIALIZABLE");
+    const acctRes = await client.query(
+      `SELECT id, name, current_balance FROM accounts WHERE company_id = $1 AND id = $2 AND is_active = true FOR UPDATE`,
+      [companyId, accountId],
+    );
+    if (acctRes.rows.length === 0) {
+      await client.query("ROLLBACK");
+      res.status(404).json({ error: "Account not found or inactive" });
+      return;
+    }
+    const acct = acctRes.rows[0];
+    const before = Math.round(Number(acct.current_balance) * 100) / 100;
+    const delta = Math.round((target - before) * 100) / 100;
+    if (delta === 0) {
+      await client.query("ROLLBACK");
+      res.json({ adjusted: false, previousBalance: before, currentBalance: before, difference: 0, transaction: null });
+      return;
+    }
+    const direction = delta > 0 ? "in" : "out";
+    const amount = Math.abs(delta);
+    const fmt = (n: number) => n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const note = (typeof notes === "string" && notes.trim()) || `Balance set to ₹${fmt(target)} (was ₹${fmt(before)})`;
+    const receiptNo = await generateSeriesNumber(client, "payment_receipt", companyId);
+    const ins = await client.query(
+      `INSERT INTO account_transactions
+        (company_id, account_id, direction, amount, mode, party_name, notes, receipt_no, created_by_id, created_by_name, created_by_role)
+       VALUES ($1,$2,$3,$4,'other','Balance Adjustment',$5,$6,$7,$8,$9)
+       RETURNING *`,
+      [companyId, accountId, direction, amount, note, receiptNo,
+       session?.userId ?? null, session?.name ?? session?.username ?? null, session?.role ?? null],
+    );
+    await client.query(
+      `UPDATE accounts SET current_balance = $1 WHERE company_id = $2 AND id = $3`,
+      [target, companyId, accountId],
+    );
+    await client.query("COMMIT");
+    const t = ins.rows[0];
+    res.json({
+      adjusted: true,
+      previousBalance: before,
+      currentBalance: target,
+      difference: delta,
+      transaction: { id: t.id, receiptNo: t.receipt_no, direction: t.direction, amount: Number(t.amount) },
+    });
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    logger.error({ err }, "Failed to set account balance");
+    res.status(500).json({ error: "Failed to set balance" });
+  } finally {
+    client.release();
+  }
+});
+
 // POST /accounts/transfer — move money from one account to another atomically
 router.post("/accounts/transfer", async (req, res): Promise<void> => {
   if (!requireFinancialWrite(req, res)) return;
