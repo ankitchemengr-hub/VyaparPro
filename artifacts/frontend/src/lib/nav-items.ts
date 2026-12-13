@@ -10,6 +10,7 @@ import {
   BarChart3,
   Settings,
   Wallet,
+  Landmark,
   HandCoins,
   Scale,
   PiggyBank,
@@ -89,6 +90,7 @@ export const moduleNavItems: NavItem[] = [
   { name: "Commission", href: "/commission", plan: "commission", icon: BadgeIndianRupee, roles: ["admin", "accountant", "salesman"], description: "Salesman commission report" },
   { name: "Cash Book", href: "/cashbook", icon: HandCoins, roles: ["admin", "accountant"], description: "Daily cash movements" },
   { name: "Accounts", href: "/accounts", icon: Wallet, roles: ["admin", "accountant"], description: "Bank and cash accounts" },
+  { name: "CC Account", href: "/cc-account", icon: Landmark, roles: ["admin", "accountant"], description: "Cash credit loan account: how much of the money from CC-bought material to put back, and from which account" },
   { name: "Rewards", href: "/rewards", plan: "rewards", icon: Award, roles: ["admin", "customer"], description: "Volume reward schemes" },
   { name: "Manufacturing", href: "/manufacturing", plan: "manufacturing", icon: Factory, roles: ["admin", "manufacturing"], description: "Production workload" },
   // A store user allowed "Production Received" (User Accounts switch or

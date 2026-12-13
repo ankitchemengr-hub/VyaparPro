@@ -12,6 +12,12 @@ export const accountsTable = pgTable("accounts", {
   currentBalance: numeric("current_balance", { precision: 14, scale: 2 }).notNull().default("0"),
   isActive: boolean("is_active").notNull().default(true),
   notes: text("notes"),
+  // CC (cash credit) loan account: may go below zero up to cc_credit_limit;
+  // cc_sweep_pct of the money collected for material bought from it goes back in.
+  isCc: boolean("is_cc").notNull().default(false),
+  ccCreditLimit: numeric("cc_credit_limit", { precision: 14, scale: 2 }).notNull().default("0"),
+  ccInterestRate: numeric("cc_interest_rate", { precision: 6, scale: 2 }).notNull().default("0"),
+  ccSweepPct: numeric("cc_sweep_pct", { precision: 5, scale: 2 }).notNull().default("90"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
 }, (t) => [

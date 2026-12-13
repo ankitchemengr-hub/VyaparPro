@@ -645,6 +645,11 @@ async function applySchemaPatches(client: pg.Client): Promise<void> {
     `ALTER TABLE purchases ADD COLUMN IF NOT EXISTS deleted_by_user_id INTEGER`,
     `ALTER TABLE purchases ADD COLUMN IF NOT EXISTS delete_job_id INTEGER`,
     `ALTER TABLE purchases ADD COLUMN IF NOT EXISTS legal_hold BOOLEAN NOT NULL DEFAULT false`,
+    // CC (cash credit) account settings (routes/cc-account.ts).
+    `ALTER TABLE accounts ADD COLUMN IF NOT EXISTS is_cc BOOLEAN NOT NULL DEFAULT false`,
+    `ALTER TABLE accounts ADD COLUMN IF NOT EXISTS cc_credit_limit NUMERIC(14, 2) NOT NULL DEFAULT 0`,
+    `ALTER TABLE accounts ADD COLUMN IF NOT EXISTS cc_interest_rate NUMERIC(6, 2) NOT NULL DEFAULT 0`,
+    `ALTER TABLE accounts ADD COLUMN IF NOT EXISTS cc_sweep_pct NUMERIC(5, 2) NOT NULL DEFAULT 90`,
     `CREATE TABLE IF NOT EXISTS non_gst_cleanup_settings (
       id            SERIAL PRIMARY KEY,
       company_id    INTEGER NOT NULL,

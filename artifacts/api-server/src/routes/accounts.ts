@@ -404,7 +404,8 @@ router.post("/account-transactions", async (req, res): Promise<void> => {
     await client.query("BEGIN TRANSACTION ISOLATION LEVEL SERIALIZABLE");
 
     const acctRes = await client.query(
-      `SELECT id, name, current_balance FROM accounts WHERE company_id = $1 AND id = $2 AND is_active = true FOR UPDATE`,
+      `SELECT id, name, current_balance, is_cc, COALESCE(cc_credit_limit, 0) AS cc_credit_limit
+         FROM accounts WHERE company_id = $1 AND id = $2 AND is_active = true FOR UPDATE`,
       [companyId, accountId],
     );
     if (acctRes.rows.length === 0) {
@@ -413,14 +414,18 @@ router.post("/account-transactions", async (req, res): Promise<void> => {
       return;
     }
     const acct = acctRes.rows[0];
-    const current = Number(acct.current_balance);
+    // A CC (cash credit) account may go below zero up to its sanctioned
+    // limit (no limit set → no floor): that minus is the loan in use.
+    const current = Number(acct.current_balance) + (acct.is_cc ? (Number(acct.cc_credit_limit) > 0 ? Number(acct.cc_credit_limit) : Infinity) : 0);
     // Admin can explicitly override the insufficient-balance block (e.g. an
     // opening balance was never fully entered) — everyone else is always
     // blocked, and admin is blocked too unless they pass allowNegative.
     const canOverride = WRITE_ROLES.has(session?.role) && allowNegative === true;
     if (direction === "out" && current < amount - 0.001 && !canOverride) {
       await client.query("ROLLBACK");
-      res.status(400).json({ error: `Insufficient balance in ${acct.name} (₹${current.toFixed(2)})` });
+      res.status(400).json({ error: acct.is_cc
+        ? `${acct.name} would go past its CC limit (balance ₹${Number(acct.current_balance).toFixed(2)}, limit ₹${Number(acct.cc_credit_limit).toFixed(2)})`
+        : `Insufficient balance in ${acct.name} (₹${Number(acct.current_balance).toFixed(2)})` });
       return;
     }
 
@@ -907,7 +912,7 @@ router.post("/accounts/transfer", async (req, res): Promise<void> => {
       : [toAccountId, fromAccountId];
 
     const acctRes = await client.query(
-      `SELECT id, name, type, current_balance FROM accounts
+      `SELECT id, name, type, current_balance, is_cc, COALESCE(cc_credit_limit, 0) AS cc_credit_limit FROM accounts
        WHERE company_id = $1 AND id IN ($2, $3) AND is_active = true
        ORDER BY id FOR UPDATE`,
       [companyId, minId, maxId],
@@ -924,7 +929,9 @@ router.post("/accounts/transfer", async (req, res): Promise<void> => {
       res.status(404).json({ error: "Account lookup error" });
       return;
     }
-    if (Number(fromAcct.current_balance) < amount - 0.001) {
+    // Drawing from a CC account may take it below zero, up to its limit.
+    const fromRoom = Number(fromAcct.current_balance) + (fromAcct.is_cc ? (Number(fromAcct.cc_credit_limit) > 0 ? Number(fromAcct.cc_credit_limit) : Infinity) : 0);
+    if (fromRoom < amount - 0.001) {
       await client.query("ROLLBACK");
       res.status(400).json({ error: `Insufficient balance in "${fromAcct.name}" (₹${Number(fromAcct.current_balance).toFixed(2)})` });
       return;

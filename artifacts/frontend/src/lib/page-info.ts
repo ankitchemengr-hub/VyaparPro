@@ -16,6 +16,7 @@ const INFO: Record<string, PageInfo> = {
   "/customers": { title: "Customers", text: "All customers and suppliers: add or edit a party (mobile, GSTIN, address), see their balance and open their ledger." },
   "/customers/inactive": { title: "Inactive Customers", text: "Customers who haven't ordered in a while — call or WhatsApp them and note what they said." },
   "/khatabook": { title: "Khatabook", text: "Customer and Supplier balances. Open a party to see their ledger, receive or give money, add an adjustment, view receipts and send a WhatsApp reminder." },
+  "/cc-account": { title: "CC Account", text: "Your cash credit (loan) account. Pay suppliers from it; when that material is sold and the customer pays, this page shows how much (e.g. 90%) to put back into CC and from which account." },
   "/supplier-settle": { title: "Supplier Settle", text: "For each supplier: how much of their material you sold, how much money came in for it, and what you can pay them now from the cash you have." },
   "/stock-investment": { title: "Stock Investment", text: "Money that came back from each item sold, plus a share of its profit — and how much stock that buys again at the last purchase rate." },
   "/payments": { title: "Payments", text: "Payments received from customers. Filter Today / Week / Month; log a payment; approve or reject a salesman's pending payment; View, Edit or Delete a payment (Edit/Delete also fix the bills, balance and Cash Book)." },
