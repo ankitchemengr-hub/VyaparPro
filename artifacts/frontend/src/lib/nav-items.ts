@@ -33,6 +33,7 @@ import {
   History,
   PhoneCall,
   PackagePlus,
+  Send,
   type LucideIcon,
 } from "lucide-react";
 import type { PlanFeature } from "@/lib/plan";
@@ -83,6 +84,7 @@ export const moduleNavItems: NavItem[] = [
   { name: "Stock Adjustment", href: "/stock-adjustment", icon: ClipboardCheck, roles: ["admin"], description: "Physical stock reconciliation and adjustments" },
   { name: "Customers", href: "/customers", icon: Users, roles: ["admin", "salesman", "accountant"], description: "Customer directory and ledgers" },
   { name: "Inactive Customers", href: "/customers/inactive", plan: "inactive_customers", icon: PhoneCall, roles: ["admin", "salesman", "accountant"], description: "Customers with no order in a while — contact them and log a remark" },
+  { name: "Catalog Follow-up", href: "/catalog-follow-up", plan: "inactive_customers", icon: Send, roles: ["admin"], description: "Send each customer their catalog link on WhatsApp every few days; see what they liked and ordered" },
   { name: "Khatabook", href: "/khatabook", icon: BookOpen, roles: ["admin", "accountant"], description: "Customer and supplier balances at a glance" },
   { name: "Supplier Settle", href: "/supplier-settle", plan: "supplier_settle", icon: Scale, roles: ["admin"], noSuperAdmin: true, description: "Each supplier's material sold, money collected for it, and what to pay them now" },
   { name: "Stock Investment", href: "/stock-investment", plan: "stock_investment", icon: PiggyBank, roles: ["admin"], noSuperAdmin: true, description: "Money back from each item sold, plus a % of its profit, turned into how much to order again at the last purchase rate" },

@@ -52,6 +52,7 @@ import myPlanRouter from "./my-plan";
 import seenRouter from "./seen";
 import demoRouter, { demoReadOnly } from "./demo";
 import siteVideosRouter from "./site-videos";
+import catalogLinksRouter, { publicCatalogRouter } from "./catalog-links";
 import { planGate } from "../lib/plan-features";
 import { requireAuth } from "../lib/tenant";
 import { restrictGstAccountant } from "../lib/gst-access";
@@ -76,6 +77,8 @@ router.use(portalRouter);
 // Website Videos: public list for the website; add / edit is super_admin
 // (checked on each route).
 router.use(siteVideosRouter);
+// Customer catalog links (/c/<token>): public, the token is the key.
+router.use(publicCatalogRouter);
 
 // Everything below requires an authenticated session. This is the single choke
 // point that guarantees no data route can be reached anonymously, and exposes
@@ -107,6 +110,7 @@ router.use(workersRouter);
 router.use(expensesRouter);
 router.use(customerOrdersRouter);
 router.use(customerFollowUpsRouter);
+router.use(catalogLinksRouter);
 router.use(reportsRouter);
 router.use(commissionsRouter);
 router.use(commissionSettingsRouter);

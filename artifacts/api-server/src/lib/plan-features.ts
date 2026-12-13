@@ -49,6 +49,7 @@ export const TIER_ROLES: Record<Tier, string[]> = {
 // API path prefix (under /api) → the extra it belongs to.
 const API_FEATURES: Array<[string, PlanFeature]> = [
   ["/customer-follow-ups", "inactive_customers"],
+  ["/catalog-links", "inactive_customers"],
   ["/supplier-settle", "supplier_settle"],
   ["/stock-investment", "stock_investment"],
   ["/commissions", "commission"],

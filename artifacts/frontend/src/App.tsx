@@ -10,6 +10,8 @@ import { AppLayout } from "@/components/layout/app-layout";
 import NotFound from "@/pages/not-found";
 import Login from "@/pages/login";
 import DemoStart from "@/pages/demo-start";
+import PublicCatalog from "@/pages/public-catalog";
+import CatalogFollowUp from "@/pages/catalog-follow-up";
 import Dashboard from "@/pages/dashboard";
 import Catalog from "@/pages/catalog";
 import Billing from "@/pages/billing";
@@ -109,6 +111,7 @@ function ProtectedRoutes() {
         <Route path="/stock-adjustment" component={StockAdjustment} />
         <Route path="/customers" component={Customers} />
         <Route path="/customers/inactive" component={InactiveCustomers} />
+        <Route path="/catalog-follow-up" component={CatalogFollowUp} />
         <Route path="/customers/:id" component={CustomerProfile} />
         <Route path="/khatabook" component={Khatabook} />
         <Route path="/supplier-settle" component={SupplierSettle} />
@@ -154,6 +157,8 @@ function Router() {
     <Switch>
       <Route path="/login" component={Login} />
       <Route path="/demo" component={DemoStart} />
+      {/* A customer's own catalog link — no login. */}
+      <Route path="/c/:token" component={PublicCatalog} />
       <Route path="/*" component={ProtectedRoutes} />
     </Switch>
   );

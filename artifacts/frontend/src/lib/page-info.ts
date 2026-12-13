@@ -14,6 +14,7 @@ const INFO: Record<string, PageInfo> = {
   "/brands": { title: "Brands", text: "The brand list used when adding products — add, rename or delete a brand so names stay the same everywhere." },
   "/stock-adjustment": { title: "Stock Adjustment", text: "Adjust Stock: enter the physical count of an item; the difference is applied to stock. Report: past adjustments date-wise and product-wise." },
   "/customers": { title: "Customers", text: "All customers and suppliers: add or edit a party (mobile, GSTIN, address), see their balance and open their ledger." },
+  "/catalog-follow-up": { title: "Catalog Follow-up", text: "Every customer has their own catalog link — photos, their rates, ♡ to like and order without login. Press WhatsApp on each customer due today; their likes and orders show here and in Customer Orders." },
   "/customers/inactive": { title: "Inactive Customers", text: "Customers who haven't ordered in a while — call or WhatsApp them and note what they said." },
   "/khatabook": { title: "Khatabook", text: "Customer and Supplier balances. Open a party to see their ledger, receive or give money, add an adjustment, view receipts and send a WhatsApp reminder." },
   "/cc-account": { title: "CC Account", text: "Your cash credit (loan) account. Pay suppliers from it; when that material is sold and the customer pays, this page shows how much (e.g. 90%) to put back into CC and from which account." },
