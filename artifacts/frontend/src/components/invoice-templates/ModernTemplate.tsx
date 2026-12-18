@@ -2,7 +2,7 @@
 // title, rounded brand chip. This is the flagship "looks best" template.
 
 import { format } from "date-fns";
-import { TemplateBody, CustomerBlock, companyTitle, CompanyLogo } from "./parts";
+import { TemplateBody, CustomerBlock, companyTitle, CompanyLogo, GstinMark } from "./parts";
 import type { TemplateProps, TemplateTheme } from "./types";
 
 const theme: TemplateTheme = {
@@ -37,7 +37,7 @@ export function ModernTemplate({ invoice, maps, settings, computed }: TemplatePr
           <div className="text-right">
             <div className="text-lg font-bold uppercase tracking-[0.2em]">{companyTitle(computed)}</div>
             {computed.isGst && settings.gstin && (
-              <div className="text-[11px] opacity-90">GSTIN: {settings.gstin}</div>
+              <div className="text-[11px]"><span className="font-bold">GSTIN:</span> <GstinMark value={settings.gstin} /></div>
             )}
           </div>
         </div>

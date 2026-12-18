@@ -2,7 +2,7 @@
 // title bar, company block left, invoice meta box right. Works at A4 or A5.
 
 import { format } from "date-fns";
-import { TemplateBody, CustomerBlock, companyTitle, CompanyLogo } from "./parts";
+import { TemplateBody, CustomerBlock, companyTitle, CompanyLogo, GstinMark } from "./parts";
 import type { TemplateProps, TemplateTheme } from "./types";
 
 const theme: TemplateTheme = {
@@ -35,7 +35,7 @@ export function ClassicTemplate({ invoice, maps, settings, computed }: TemplateP
             {settings.contact && <div className="text-[11px]">Contact: {settings.contact}</div>}
             {settings.email && <div className="text-[11px]">{settings.email}</div>}
             {computed.isGst && settings.gstin && (
-              <div className="text-[11px]">GSTIN: {settings.gstin}</div>
+              <div className="text-[11px]"><span className="font-bold">GSTIN:</span> <GstinMark value={settings.gstin} /></div>
             )}
           </div>
         </div>

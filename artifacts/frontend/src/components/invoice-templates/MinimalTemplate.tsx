@@ -2,7 +2,7 @@
 // single amber accent. No heavy fills; lets the data breathe.
 
 import { format } from "date-fns";
-import { TemplateBody, CustomerBlock, companyTitle } from "./parts";
+import { TemplateBody, CustomerBlock, companyTitle, GstinMark } from "./parts";
 import type { TemplateProps, TemplateTheme } from "./types";
 
 const theme: TemplateTheme = {
@@ -31,7 +31,7 @@ export function MinimalTemplate({ invoice, maps, settings, computed }: TemplateP
                 .join("  ·  ")}
             </div>
             {computed.isGst && settings.gstin && (
-              <div className="text-[11px] text-gray-500">GSTIN {settings.gstin}</div>
+              <div className="text-[11px] text-gray-500"><span className="font-bold">GSTIN</span> <GstinMark value={settings.gstin} /></div>
             )}
           </div>
         </div>

@@ -5,7 +5,7 @@
 
 import { format } from "date-fns";
 import { inr, num, lineLiters, rupeesInWords } from "./helpers";
-import { PaymentQr, CompanyLogo, BrandLogosStrip } from "./parts";
+import { PaymentQr, CompanyLogo, BrandLogosStrip, GstinMark } from "./parts";
 import type { TemplateProps } from "./types";
 import { printedMrp } from "./types";
 
@@ -72,7 +72,7 @@ export function A5CompactTemplate({ invoice, maps, settings, computed }: Templat
             ))}
           </div>
           <div className="mt-0.5 text-[12px]">Mobile : {contact}</div>
-          {isGst && gstin && <div className="text-[12px]">GSTIN :- {gstin}</div>}
+          {isGst && gstin && <div className="text-[12px]"><span className="font-bold">GSTIN :-</span> <GstinMark value={gstin} /></div>}
         </div>
         {/* Bill no. and date (each on one line), the shop logo under them. */}
         <div className="col-span-5 flex flex-col p-3">
@@ -112,8 +112,8 @@ export function A5CompactTemplate({ invoice, maps, settings, computed }: Templat
             )}
             {isGst && invoice.customerGstin && (
               <>
-                <span>GSTIN:</span>
-                <span className="font-mono">{invoice.customerGstin}</span>
+                <span className="font-bold">GSTIN:</span>
+                <span className="font-mono"><GstinMark value={invoice.customerGstin} /></span>
               </>
             )}
           </div>

@@ -2,7 +2,7 @@
 // clean rules, restrained accent. Suited to GST B2B invoices.
 
 import { format } from "date-fns";
-import { TemplateBody, CustomerBlock, companyTitle, CompanyLogo } from "./parts";
+import { TemplateBody, CustomerBlock, companyTitle, CompanyLogo, GstinMark } from "./parts";
 import type { TemplateProps, TemplateTheme } from "./types";
 
 const theme: TemplateTheme = {
@@ -48,7 +48,7 @@ export function ProfessionalTemplate({ invoice, maps, settings, computed }: Temp
             <div className="font-semibold">{companyName}</div>
             {settings.contact && <div>Contact: {settings.contact}</div>}
             {settings.email && <div>{settings.email}</div>}
-            {computed.isGst && settings.gstin && <div className="font-mono">GSTIN: {settings.gstin}</div>}
+            {computed.isGst && settings.gstin && <div className="font-mono"><span className="font-bold">GSTIN:</span> <GstinMark value={settings.gstin} /></div>}
           </div>
         </div>
         <div className="bg-white">

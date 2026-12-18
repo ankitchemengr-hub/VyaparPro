@@ -7,6 +7,19 @@ import { inr, num, lineLiters, rupeesInWords, buildUpiUri } from "./helpers";
 import type { Computed, ProductMaps, PrintSettings, TemplateTheme } from "./types";
 import { printedMrp, BRAND_LOGOS_DEFAULT_TITLE } from "./types";
 
+// GSTIN printed in CAPITALS, bold and highlighted (yellow marker) so it stands
+// out on every GST bill; print-color-adjust keeps the highlight on paper.
+export function GstinMark({ value }: { value: string | null | undefined }) {
+  return (
+    <span
+      className="inline-block rounded-sm px-1 font-bold uppercase tracking-wide bg-yellow-200 text-black"
+      style={{ WebkitPrintColorAdjust: "exact", printColorAdjust: "exact" }}
+    >
+      {String(value ?? "").trim().toUpperCase()}
+    </span>
+  );
+}
+
 // "Scan & Pay" QR, shared by every template. Encodes a UPI deep link built
 // from the configured UPI ID + the invoice's live grand total, so it always
 // reflects the current bill without any extra manual step. Falls back to a
@@ -328,7 +341,7 @@ export function CustomerBlock({ invoice, computed }: { invoice: any; computed: C
       )}
       <div className="mt-0.5">PoS: {computed.placeOfSupply}</div>
       {computed.isGst && invoice.customerGstin && (
-        <div className="font-mono">GSTIN: {invoice.customerGstin}</div>
+        <div className="font-mono"><span className="font-bold">GSTIN:</span> <GstinMark value={invoice.customerGstin} /></div>
       )}
     </div>
   );
