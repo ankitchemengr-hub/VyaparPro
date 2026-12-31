@@ -32,7 +32,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { getListProductsQueryKey } from "@workspace/api-client-react";
 import {
   PackageSearch, PackagePlus, Upload, X, ImageIcon, Loader2, ChevronRight,
-  Pencil, Trash2, Save, Eye, EyeOff, Check, ChevronsUpDown, Plus, Wand2, Receipt, Wrench, ScanBarcode,
+  Pencil, Trash2, Save, Eye, EyeOff, Check, ChevronsUpDown, Plus, Wand2, Receipt, Wrench, ScanBarcode, Printer,
 } from "lucide-react";
 import { ServiceDialog } from "@/components/service-dialog";
 import { usePlan } from "@/lib/plan";
@@ -210,8 +210,54 @@ function PackagingUnitCombobox({ value, onChange }: { value: string; onChange: (
   );
 }
 
+const escHtml = (v: unknown) =>
+  String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
+
+// Inventory → Print: the list exactly as filtered on screen (search, type,
+// brand), printed from a hidden iframe — Save as PDF from the print dialog.
+function printInventoryList(rows: any[], opts: { companyName: string; filterLabel: string }) {
+  const today = new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+  const sorted = [...rows].sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  const body = sorted.map((p, i) => {
+    const service = p.itemType === "service";
+    const low = !service && Number(p.currentStock ?? 0) <= Number(p.minStockThreshold || 0);
+    const stock = service ? "—" : `${p.currentStock ?? 0} ${p.unit ?? ""}`;
+    return `<tr${low ? ' class="low"' : ""}><td class="n">${i + 1}</td><td>${escHtml(p.itemCode)}</td><td>${escHtml(p.name)}${service ? ' <span class="s">(Service)</span>' : ""}</td><td>${escHtml(p.brand)}</td><td class="r">${escHtml(stock)}</td><td class="r">₹${escHtml(p.wholesalePrice)}</td><td class="r">₹${escHtml(p.retailPrice)}</td></tr>`;
+  }).join("");
+  const lowCount = sorted.filter((p) => p.itemType !== "service" && Number(p.currentStock ?? 0) <= Number(p.minStockThreshold || 0)).length;
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>Inventory ${escHtml(today)}</title><style>
+    @page { size: A4; margin: 12mm; }
+    body { font-family: Arial, Helvetica, sans-serif; color: #111; font-size: 11px; }
+    .top { border-bottom: 2px solid #111; padding-bottom: 6px; margin-bottom: 8px; }
+    h1 { font-size: 18px; margin: 0; } h2 { font-size: 13px; margin: 2px 0 0; font-weight: normal; }
+    .meta { font-size: 10px; color: #555; margin-bottom: 6px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { border: 1px solid #bbb; padding: 3px 5px; text-align: left; vertical-align: top; }
+    th { background: #f0f0f0; } .r { text-align: right; white-space: nowrap; } .n { width: 22px; text-align: right; color: #666; }
+    tr.low td { color: #b00; font-weight: bold; } .s { color: #666; font-weight: normal; }
+    thead { display: table-header-group; } tr { page-break-inside: avoid; }
+  </style></head><body>
+    <div class="top"><h1>${escHtml(opts.companyName)}</h1><h2>Inventory — Stock List</h2></div>
+    <div class="meta">As on ${escHtml(today)} · ${sorted.length} item${sorted.length === 1 ? "" : "s"}${opts.filterLabel ? ` · ${escHtml(opts.filterLabel)}` : ""}${lowCount ? ` · <b style="color:#b00">${lowCount} low stock (red)</b>` : ""}</div>
+    <table><thead><tr><th class="n">#</th><th>Code</th><th>Item</th><th>Brand</th><th class="r">Stock</th><th class="r">Wholesale</th><th class="r">Retail</th></tr></thead><tbody>${body}</tbody></table>
+  </body></html>`;
+  const frame = document.createElement("iframe");
+  frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
+  frame.setAttribute("data-testid", "inventory-print-frame");
+  document.body.appendChild(frame);
+  const doc = frame.contentDocument!;
+  doc.open();
+  doc.write(html);
+  doc.close();
+  setTimeout(() => {
+    frame.contentWindow?.focus();
+    frame.contentWindow?.print();
+    setTimeout(() => frame.remove(), 60_000);
+  }, 50);
+}
+
 export default function Inventory() {
-  const { hasRole } = useAuth();
+  const { hasRole, user } = useAuth();
   const isAdmin = hasRole(["admin"]);
   const [search, setSearch] = useState("");
   const [brandFilter, setBrandFilter] = useState<string>("");
@@ -278,6 +324,22 @@ export default function Inventory() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <h1 className="text-3xl font-bold tracking-tight">Inventory Management</h1>
         <div className="flex flex-col gap-2 sm:items-stretch">
+          <Button
+            variant="outline"
+            disabled={!products?.length}
+            onClick={() => printInventoryList(products ?? [], {
+              companyName: (user as any)?.company?.name ?? "",
+              filterLabel: [
+                search.trim() ? `Search "${search.trim()}"` : "",
+                typeFilter === "product" ? "Products only" : typeFilter === "service" ? "Services only" : "",
+                brandFilter ? `Brand: ${brandFilter}` : "",
+              ].filter(Boolean).join(" · "),
+            })}
+            data-testid="button-print-inventory"
+          >
+            <Printer className="h-4 w-4 mr-2" />
+            Print
+          </Button>
           <Button onClick={() => setAddOpen(true)} data-testid="button-add-product">
             <PackagePlus className="h-4 w-4 mr-2" />
             Add Product
