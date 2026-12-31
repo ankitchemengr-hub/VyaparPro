@@ -929,6 +929,24 @@ router.patch("/invoices/:id", async (req, res): Promise<void> => {
       return;
     }
 
+    // Changing the bill type (e.g. a Non-GST bill the customer later wants as a
+    // GST invoice) moves it to the new type's own number series — a GST
+    // invoice must carry the next GST number, not the Non-GST one. The new
+    // number is set on `existing` so every narration below uses it, and the
+    // bill's existing ledger rows are relabelled to match.
+    const newInvoiceType = data.invoiceType ?? existing.invoice_type;
+    if (seriesTypeForInvoiceType(newInvoiceType) !== seriesTypeForInvoiceType(existing.invoice_type)) {
+      const oldNo: string = existing.invoice_no;
+      const newNo = await generateInvoiceNumber(client, companyId, newInvoiceType);
+      await client.query(`UPDATE invoices SET invoice_no = $1 WHERE id = $2 AND company_id = $3`, [newNo, invoiceId, companyId]);
+      await client.query(
+        `UPDATE ledger_entries SET reference_no = $1, description = replace(description, $2, $1)
+         WHERE company_id = $3 AND type = 'invoice' AND reference_id = $4`,
+        [newNo, oldNo, companyId, invoiceId],
+      );
+      existing.invoice_no = newNo;
+    }
+
     // 1. Reverse old line-item stock movements (inward) — skip for quotations
     const oldItemsRes = await client.query(`SELECT * FROM invoice_items WHERE invoice_id = $1 AND company_id = $2`, [invoiceId, companyId]);
     if (!wasQuotation) {
