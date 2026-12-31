@@ -7,7 +7,6 @@ import {
   useDeletePurchase,
   useGetPurchase,
   useListEntities,
-  useCreateEntity,
   useListProducts,
   useCreateProduct,
   useListBrandMaster,
@@ -46,8 +45,8 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import {
-  Truck, Plus, Trash2, Loader2, FileText, Save, UserPlus, Pencil, ChevronsUpDown, Check,
-  Paperclip, BarChart2, Download, Eye, File as FileIcon, X, FileImage, ArrowLeft, History, ChevronRight, Search, Undo2,
+  Truck, Plus, Trash2, Loader2, FileText, Save, Pencil, ChevronsUpDown, Check,
+  Paperclip, BarChart2, Download, Eye, File as FileIcon, X, FileImage, ArrowLeft, History, ChevronRight, Search, Undo2, Users,
 } from "lucide-react";
 import jsPDF from "jspdf";
 import * as XLSX from "xlsx";
@@ -57,7 +56,7 @@ import {
 } from "@/components/ui/command";
 import { cn } from "@/lib/utils";
 import { matchProducts } from "@/lib/product-match";
-import { GstinFetchButton, gstinPartyName } from "@/components/gstin-fetch";
+import { SupplierDialog, SuppliersSection } from "@/components/supplier-dialog";
 import { BillAge } from "@/components/bill-age";
 import { InfoTip } from "@/components/info-tip";
 import { PurchaseReturnSection } from "@/components/purchase-return";
@@ -571,9 +570,9 @@ export default function Purchases() {
     }
   };
 
-  const view: "cards" | "new" | "history" | "return" = !showHistory || smartOrderPrefill || section === "new"
+  const view: "cards" | "new" | "history" | "return" | "suppliers" = !showHistory || smartOrderPrefill || section === "new"
     ? "new"
-    : section === "history" ? "history" : section === "return" && canReturn ? "return" : "cards";
+    : section === "history" ? "history" : section === "return" && canReturn ? "return" : section === "suppliers" ? "suppliers" : "cards";
   // Smart Order sends the user here with a prefilled item: pin the entry
   // screen in the URL so it stays open after the prefill is used up.
   useEffect(() => {
@@ -581,7 +580,7 @@ export default function Purchases() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const fromCards = useRef(false);
-  const openView = (key: "new" | "history" | "return") => {
+  const openView = (key: "new" | "history" | "return" | "suppliers") => {
     fromCards.current = true;
     navigate(`/purchases?s=${key}`);
     window.scrollTo({ top: 0 });
@@ -597,6 +596,7 @@ export default function Purchases() {
     ...(canReturn
       ? [{ key: "return" as const, icon: Undo2, title: "Purchase Return", description: "Send goods back to a supplier against their bill — stock goes out, their dues come down (Debit Note)" }]
       : []),
+    { key: "suppliers" as const, icon: Users, title: "Suppliers", description: "All suppliers — edit name, mobile, GSTIN, address; add a new one" },
   ];
   const current = cards.find((c) => c.key === view);
 
@@ -648,6 +648,8 @@ export default function Purchases() {
       {view === "history" && <HistoryTab />}
 
       {view === "return" && <PurchaseReturnSection isAdmin={hasRole(["admin"])} />}
+
+      {view === "suppliers" && <SuppliersSection />}
     </div>
   );
 }
@@ -692,6 +694,7 @@ function NewPurchaseTab({
 
   const [vendorId, setVendorId] = useState<string>("");
   const [vendorDialogOpen, setVendorDialogOpen] = useState(false);
+  const [vendorEditOpen, setVendorEditOpen] = useState(false);
   const [vendorBillNo, setVendorBillNo] = useState("");
   const [billType, setBillType] = useState<"gst" | "non_gst">("gst");
   const [placeOfSupply, setPlaceOfSupply] = useState("Maharashtra");
@@ -894,6 +897,12 @@ function NewPurchaseTab({
                   data-testid="button-add-vendor" title="Add new vendor">
                   <Plus className="w-4 h-4" />
                 </Button>
+                {vendorId && (
+                  <Button type="button" variant="outline" size="icon" onClick={() => setVendorEditOpen(true)}
+                    data-testid="button-edit-vendor" title="Edit supplier details (GSTIN, mobile, address)">
+                    <Pencil className="w-4 h-4" />
+                  </Button>
+                )}
               </div>
             </div>
 
@@ -1020,10 +1029,15 @@ function NewPurchaseTab({
         </CardContent>
       </Card>
 
-      <AddVendorDialog
+      <SupplierDialog
         open={vendorDialogOpen}
         onOpenChange={setVendorDialogOpen}
-        onCreated={(v) => setVendorId(String(v.id))}
+        onSaved={(v) => setVendorId(String(v.id))}
+      />
+      <SupplierDialog
+        open={vendorEditOpen}
+        onOpenChange={setVendorEditOpen}
+        vendor={(vendors ?? []).find((v: any) => String(v.id) === vendorId) ?? null}
       />
 
       <RecalculatePricesDialog open={showRecalcPrompt} onOpenChange={setShowRecalcPrompt} />
@@ -1052,149 +1066,6 @@ function NewPurchaseTab({
         </Card>
       )}
     </div>
-  );
-}
-
-function AddVendorDialog({
-  open,
-  onOpenChange,
-  onCreated,
-}: {
-  open: boolean;
-  onOpenChange: (v: boolean) => void;
-  onCreated: (vendor: any) => void;
-}) {
-  const createEntity = useCreateEntity();
-  const queryClient = useQueryClient();
-  const { toast } = useToast();
-  const [name, setName] = useState("");
-  const [mobile, setMobile] = useState("");
-  const [gstin, setGstin] = useState("");
-  const [city, setCity] = useState("");
-  const [state, setState] = useState("Maharashtra");
-  const [address, setAddress] = useState("");
-
-  const reset = () => {
-    setName(""); setMobile(""); setGstin(""); setCity(""); setState("Maharashtra"); setAddress("");
-  };
-
-  const onSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!name.trim() || !mobile.trim()) {
-      toast({ title: "Name and mobile are required", variant: "destructive" });
-      return;
-    }
-    if (!/^\d{10}$/.test(mobile.trim())) {
-      toast({ title: "Invalid mobile number", description: "Mobile must be exactly 10 digits", variant: "destructive" });
-      return;
-    }
-    try {
-      const created = await createEntity.mutateAsync({
-        data: {
-          type: "vendor",
-          name: name.trim(),
-          mobile: mobile.trim(),
-          gstin: gstin.trim() || undefined,
-          city: city.trim() || undefined,
-          state: state.trim() || undefined,
-          address: address.trim() || undefined,
-        },
-      });
-      await queryClient.invalidateQueries({ queryKey: getListEntitiesQueryKey() });
-      onCreated(created);
-      toast({ title: "Vendor added", description: `${created.name} is now available.` });
-      reset();
-      onOpenChange(false);
-    } catch (err: any) {
-      let desc = err?.message ?? "Server error";
-      try {
-        const body = err?.response ? await err.response.json() : null;
-        if (body?.error) desc = String(body.error).slice(0, 300);
-      } catch {}
-      toast({ title: "Could not add vendor", description: desc, variant: "destructive" });
-    }
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Add New Vendor</DialogTitle>
-          <DialogDescription>
-            Quick-add a supplier to use on this purchase bill.
-          </DialogDescription>
-        </DialogHeader>
-        <form onSubmit={onSubmit} className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-2 sm:col-span-2">
-              <Label>Name <span className="text-destructive">*</span></Label>
-              <Input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Acme Plastics Pvt Ltd"
-                data-testid="input-new-vendor-name"
-                autoFocus
-              />
-            </div>
-            <div className="space-y-2">
-              <Label>Mobile <span className="text-destructive">*</span></Label>
-              <Input
-                value={mobile}
-                onChange={(e) => setMobile(e.target.value.replace(/\D/g, "").slice(0, 10))}
-                placeholder="9999900001"
-                inputMode="numeric"
-                maxLength={10}
-                data-testid="input-new-vendor-mobile"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label>GSTIN</Label>
-              <div className="flex gap-1">
-                <Input
-                  value={gstin}
-                  onChange={(e) => setGstin(e.target.value.toUpperCase())}
-                  placeholder="27AAACA1234A1Z5"
-                  data-testid="input-new-vendor-gstin"
-                />
-                <GstinFetchButton
-                  auto
-                  gstin={gstin}
-                  onFetched={(d) => {
-                    if (d.state) setState(d.state);
-                    if (!d.found) return;
-                    if (gstinPartyName(d)) setName(gstinPartyName(d));
-                    if (d.city) setCity(d.city);
-                    if (d.address) setAddress(d.address);
-                  }}
-                />
-              </div>
-            </div>
-            <div className="space-y-2">
-              <Label>City</Label>
-              <Input value={city} onChange={(e) => setCity(e.target.value)} />
-            </div>
-            <div className="space-y-2">
-              <Label>State</Label>
-              <Input value={state} onChange={(e) => setState(e.target.value)} />
-            </div>
-            <div className="space-y-2 sm:col-span-2">
-              <Label>Address</Label>
-              <Textarea rows={2} value={address} onChange={(e) => setAddress(e.target.value)} />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={createEntity.isPending}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={createEntity.isPending} data-testid="button-submit-new-vendor">
-              {createEntity.isPending
-                ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Saving…</>
-                : <><UserPlus className="w-4 h-4 mr-2" /> Add Vendor</>}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
   );
 }
 
